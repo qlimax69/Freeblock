@@ -36,12 +36,9 @@ namespace Freeblock
         public static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Freeblock");
         private static readonly string FilePath = Path.Combine(Folder, "ajustes.json");
 
-        // Nombre anterior del programa: sus ajustes se leen hasta que se guarden con el nuevo.
-        public static readonly string OldFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "EspacioLimpio");
-
         public static AppSettings Load()
         {
-            string path = File.Exists(FilePath) ? FilePath : Path.Combine(OldFolder, "ajustes.json");
+            string path = FilePath;
             if (!File.Exists(path)) return new AppSettings();
             try { return new JavaScriptSerializer().Deserialize<AppSettings>(File.ReadAllText(path)) ?? new AppSettings(); }
             catch (Exception)

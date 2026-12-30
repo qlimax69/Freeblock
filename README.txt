@@ -24,5 +24,6 @@ CODIGO (native/)
   Treemap.cs         Mapa del disco              AppSettings.cs    Ajustes (%APPDATA%\Freeblock)
   Installer.cs       Instalar y desinstalar      Pruebas.cs        Pruebas
 
-COPIA DEL ORIGINAL
-  original-2026-12-30.zip guarda el proyecto tal como estaba antes de la version 2, incluida la version web.
+VERSION EN RUST (rust/)
+  Mismo nombre, mismas carpetas y mismos ajustes que la de C#. Gasta menos recursos.
+  rust\compilar.bat         Necesita Rust (toolchain GNU). Genera rust\Freeblock-Setup.exe.

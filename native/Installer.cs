@@ -113,8 +113,6 @@ namespace Freeblock
                     MessageBox.Show("¿Borrar también tus favoritos, juegos añadidos y horas registradas?", "Freeblock", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
                 {
                     Directory.Delete(AppSettings.Folder, true);
-                    // Si no, al reinstalar volverían los ajustes del nombre anterior.
-                    if (Directory.Exists(AppSettings.OldFolder)) Directory.Delete(AppSettings.OldFolder, true);
                 }
             }
             CloseRunning();

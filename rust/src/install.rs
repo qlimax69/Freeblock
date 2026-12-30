@@ -1,0 +1,163 @@
+//! Instalación por usuario, sin permisos de administrador. El instalador es este mismo exe con "Setup" en el nombre.
+use crate::{shell, startup};
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::{fs, io, process::Command, thread, time::Duration};
+use windows::core::{Interface, HSTRING, PCWSTR};
+use windows::Win32::Foundation::{LPARAM, WPARAM};
+use windows::Win32::System::Com::{CoCreateInstance, IPersistFile, CLSCTX_INPROC_SERVER};
+use windows::Win32::System::Registry::*;
+use windows::Win32::UI::Shell::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+const KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Freeblock";
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+struct Places {
+    dir: PathBuf,
+    exe: PathBuf,
+    links: [PathBuf; 2], // menú Inicio y escritorio
+}
+
+fn places() -> io::Result<Places> {
+    let missing = || io::Error::new(io::ErrorKind::NotFound, "no encuentro las carpetas del usuario");
+    let dir = startup::known_folder(FOLDERID_UserProgramFiles)
+        .or_else(|| Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Programs")))
+        .ok_or_else(missing)?
+        .join("Freeblock");
+    let link = |id| Some(startup::known_folder(id)?.join("Freeblock.lnk"));
+    Ok(Places {
+        exe: dir.join("Freeblock.exe"),
+        links: [link(FOLDERID_Programs).ok_or_else(missing)?, link(FOLDERID_Desktop).ok_or_else(missing)?],
+        dir,
+    })
+}
+
+pub fn is_setup(exe: &Path) -> bool {
+    exe.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase().contains("setup"))
+}
+
+fn ask(text: &str, style: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
+    unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from("Instalar Freeblock"), style | MB_SETFOREGROUND) }
+}
+
+fn close_running() {
+    if let Some(other) = shell::running() {
+        unsafe { let _ = PostMessageW(other, shell::WM_EXIT, WPARAM(0), LPARAM(0)); }
+    }
+}
+
+fn link(at: &Path, exe: &Path, dir: &Path) -> windows::core::Result<()> {
+    unsafe {
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+        link.SetPath(&HSTRING::from(exe.as_os_str()))?;
+        link.SetWorkingDirectory(&HSTRING::from(dir.as_os_str()))?;
+        link.SetDescription(&HSTRING::from("Juegos y espacio en disco"))?;
+        link.cast::<IPersistFile>()?.Save(PCWSTR(HSTRING::from(at.as_os_str()).as_ptr()), true)
+    }
+}
+
+fn text(name: &str, value: &str) -> io::Result<()> {
+    let bytes: Vec<u8> = value.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect();
+    startup::write(false, KEY, name, REG_SZ, Some(&bytes))
+}
+
+fn number(name: &str, value: u32) -> io::Result<()> {
+    startup::write(false, KEY, name, REG_DWORD, Some(&value.to_le_bytes()))
+}
+
+fn copy(desktop: bool, autostart: bool) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    let p = places()?;
+    let source = std::env::current_exe()?;
+    close_running();
+    fs::create_dir_all(&p.dir)?;
+    // La versión anterior puede tardar un momento en cerrarse y soltar su archivo.
+    let mut tries = 0;
+    while let Err(e) = fs::copy(&source, &p.exe) {
+        tries += 1;
+        if tries == 20 {
+            return Err(e.into());
+        }
+        thread::sleep(Duration::from_millis(250));
+    }
+    link(&p.links[0], &p.exe, &p.dir)?;
+    if desktop {
+        link(&p.links[1], &p.exe, &p.dir)?;
+    }
+    startup::set_starts_with_windows(&p.exe, autostart)?;
+
+    let exe = p.exe.display().to_string();
+    text("DisplayName", "Freeblock")?;
+    text("DisplayVersion", env!("CARGO_PKG_VERSION"))?;
+    text("Publisher", "Freeblock")?;
+    text("DisplayIcon", &exe)?;
+    text("InstallLocation", &p.dir.display().to_string())?;
+    text("UninstallString", &format!("\"{exe}\" --desinstalar"))?;
+    text("QuietUninstallString", &format!("\"{exe}\" --desinstalar --silencioso"))?;
+    number("EstimatedSize", (fs::metadata(&p.exe)?.len() / 1024) as u32)?;
+    number("NoModify", 1)?;
+    number("NoRepair", 1)?;
+    Ok(p.exe)
+}
+
+/// En silencio no crea acceso en el escritorio y deja el arranque con Windows como estuviera.
+pub fn install(silent: bool) {
+    let mut desktop = false;
+    let mut autostart = startup::starts_with_windows();
+    if !silent {
+        let intro = "¿Instalar Freeblock en tu usuario?\n\nTus juegos y el espacio de tu disco en un solo sitio. No pide permisos de administrador.";
+        if ask(intro, MB_OKCANCEL | MB_ICONINFORMATION) != IDOK {
+            return;
+        }
+        desktop = ask("¿Crear un acceso directo en el escritorio?", MB_YESNO | MB_ICONQUESTION) == IDYES;
+        let default = if autostart { MB_DEFBUTTON1 } else { MB_DEFBUTTON2 };
+        autostart = ask("¿Iniciar Freeblock con Windows, en la bandeja?", MB_YESNO | MB_ICONQUESTION | default) == IDYES;
+    }
+    match copy(desktop, autostart) {
+        Ok(exe) if !silent => {
+            if let Err(e) = Command::new(exe).spawn() {
+                ask(&format!("Instalado, pero no se pudo abrir: {e}"), MB_ICONWARNING);
+            }
+        }
+        Ok(_) => {}
+        Err(e) => {
+            if !silent {
+                ask(&format!("No se pudo instalar: {e}"), MB_ICONERROR);
+            }
+            std::process::exit(1);
+        }
+    }
+}
+
+pub fn uninstall(silent: bool) {
+    let question = "¿Desinstalar Freeblock de este PC?\n\nTus favoritos, juegos añadidos y horas se conservan.";
+    if !silent && ask(question, MB_OKCANCEL | MB_ICONQUESTION | MB_DEFBUTTON2) != IDOK {
+        return;
+    }
+    let Ok(p) = places() else { std::process::exit(1) };
+    close_running();
+    for link in &p.links {
+        let _ = fs::remove_file(link);
+    }
+    let _ = startup::set_starts_with_windows(&p.exe, false);
+    unsafe { let _ = RegDeleteKeyW(HKEY_CURRENT_USER, &HSTRING::from(KEY)); }
+    // Un exe no puede borrarse a sí mismo: lo hace cmd cuando este proceso ha terminado, reintentando
+    // unos 30 s por si el antivirus aún lo tiene abierto. rd sin /s solo quita la carpeta vacía.
+    let exe = p.exe.display();
+    let _ = Command::new("cmd.exe")
+        .raw_arg(format!("/c (for /l %i in (1,1,30) do @if exist \"{exe}\" (ping -n 2 127.0.0.1 >nul & del \"{exe}\")) & rd \"{}\"", p.dir.display()))
+        .current_dir(std::env::temp_dir())
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn instalador_por_nombre() {
+        assert!(is_setup(Path::new(r"C:\x\Freeblock-Setup.exe")));
+        assert!(!is_setup(Path::new(r"C:\setup\Freeblock.exe")));
+    }
+}
