@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod dialog;
 mod files_view;
 mod games;
 mod install;
@@ -1291,9 +1292,9 @@ fn open(hwnd: HWND, target: &str, args: &str) -> bool {
     code.0 as usize > 32
 }
 
-fn confirm(hwnd: HWND, message: &str) -> bool {
-    let style = MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2;
-    unsafe { MessageBoxW(hwnd, &HSTRING::from(message), w!("Freeblock"), style) == IDOK }
+fn confirm(hwnd: HWND, message: &str, yes: &str) -> bool {
+    let question = dialog::Dialog { title: "Freeblock", message, yes, no: Some("Cancelar"), checks: &[], danger: true };
+    dialog::open(hwnd, &question).is_some()
 }
 
 fn with_app<T>(f: impl FnOnce(&mut App) -> T) -> Option<T> {
@@ -1323,7 +1324,7 @@ fn perform(hwnd: HWND, action: Action) {
         Action::Resize { from } => resize(hwnd, from),
         Action::AddGame => add_game(hwnd),
         Action::RemoveGame { name, exe } => {
-            if confirm(hwnd, &format!("¿Quitar {name} de la lista?\n\nLo añadiste a mano, así que solo se quita de aquí. El juego sigue en tu PC.")) {
+            if confirm(hwnd, &format!("¿Quitar {name} de la lista?\n\nLo añadiste a mano, así que solo se quita de aquí. El juego sigue en tu PC."), "Quitar") {
                 match library::remove_manual(&exe) {
                     Ok(()) => {
                         with_app(|app| app.reload(hwnd));
@@ -1339,7 +1340,7 @@ fn perform(hwnd: HWND, action: Action) {
         }
         Action::Uninstall { name, size, command } => {
             let frees = if size > 0 { format!(" Libera {}.", system::bytes_text(size)) } else { String::new() };
-            if confirm(hwnd, &format!("¿Desinstalar {name}?\n\nSe abrirá su desinstalador.{frees}")) {
+            if confirm(hwnd, &format!("¿Desinstalar {name}?\n\nSe abrirá su desinstalador.{frees}"), "Abrir desinstalador") {
                 let (program, args) = system::uninstall_command(&command);
                 if !open(hwnd, &program, &args) {
                     warn(hwnd, "No se pudo abrir el desinstalador.");
@@ -1351,7 +1352,7 @@ fn perform(hwnd: HWND, action: Action) {
             if t.bytes == 0 {
                 with_app(|app| app.message = "No hay nada que limpiar ahí.".into());
             } else if confirm(hwnd, &format!("¿{} {} ({})?\n\n{}", if t.recycle_bin { "Vaciar la" } else { "Limpiar" },
-                if t.recycle_bin { "Papelera".to_string() } else { t.title.to_lowercase() }, system::bytes_text(t.bytes), t.detail)) {
+                if t.recycle_bin { "Papelera".to_string() } else { t.title.to_lowercase() }, system::bytes_text(t.bytes), t.detail), if t.recycle_bin { "Vaciar" } else { "Limpiar" }) {
                 with_app(|app| {
                     if !app.busy {
                         app.message = "Limpiando…".into();
@@ -1380,7 +1381,7 @@ fn perform(hwnd: HWND, action: Action) {
             };
             let question = format!("¿Enviar {what} a la Papelera?\n\n{}. Podrás restaurarlos desde la Papelera; el espacio se libera al vaciarla. \
                 Si alguno no cabe, Windows te preguntará antes de borrarlo.", system::bytes_text(size));
-            if confirm(hwnd, &question) {
+            if confirm(hwnd, &question, "Enviar a la Papelera") {
                 let failed = scan::recycle(hwnd, &paths);
                 let gone = paths.iter().filter(|p| !p.exists()).cloned().collect();
                 with_app(|app| {
@@ -1400,7 +1401,7 @@ fn perform(hwnd: HWND, action: Action) {
 }
 
 fn warn(hwnd: HWND, message: &str) {
-    unsafe { MessageBoxW(hwnd, &HSTRING::from(message), w!("Freeblock"), MB_ICONWARNING) };
+    dialog::open(hwnd, &dialog::Dialog { title: "Freeblock", message, yes: "Aceptar", no: None, checks: &[], danger: false });
 }
 
 fn add_game(hwnd: HWND) {

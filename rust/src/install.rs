@@ -1,10 +1,11 @@
 //! Instalación por usuario, sin permisos de administrador. El instalador es este mismo exe con "Setup" en el nombre.
+use crate::dialog::{self, Dialog};
 use crate::{shell, startup};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::{fs, io, process::Command, thread, time::Duration};
 use windows::core::{Interface, HSTRING, PCWSTR};
-use windows::Win32::Foundation::{LPARAM, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::{CoCreateInstance, IPersistFile, CLSCTX_INPROC_SERVER};
 use windows::Win32::System::Registry::*;
 use windows::Win32::UI::Shell::*;
@@ -37,8 +38,10 @@ pub fn is_setup(exe: &Path) -> bool {
     exe.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase().contains("setup"))
 }
 
-fn ask(text: &str, style: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
-    unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from("Instalar Freeblock"), style | MB_SETFOREGROUND) }
+const TITLE: &str = "Instalar Freeblock";
+
+fn notice(title: &str, message: &str) {
+    dialog::open(HWND::default(), &Dialog { title, message, yes: "Aceptar", no: None, checks: &[], danger: false });
 }
 
 fn close_running() {
@@ -105,24 +108,27 @@ pub fn install(silent: bool) {
     let mut desktop = false;
     let mut autostart = startup::starts_with_windows();
     if !silent {
-        let intro = "¿Instalar Freeblock en tu usuario?\n\nTus juegos y el espacio de tu disco en un solo sitio. No pide permisos de administrador.";
-        if ask(intro, MB_OKCANCEL | MB_ICONINFORMATION) != IDOK {
-            return;
-        }
-        desktop = ask("¿Crear un acceso directo en el escritorio?", MB_YESNO | MB_ICONQUESTION) == IDYES;
-        let default = if autostart { MB_DEFBUTTON1 } else { MB_DEFBUTTON2 };
-        autostart = ask("¿Iniciar Freeblock con Windows, en la bandeja?", MB_YESNO | MB_ICONQUESTION | default) == IDYES;
+        let window = Dialog {
+            title: TITLE,
+            message: "Instalar Freeblock en tu usuario\n\nTus juegos y el espacio de tu disco en un solo sitio. No pide permisos de administrador.",
+            yes: "Instalar",
+            no: Some("Cancelar"),
+            checks: &[("Crear un acceso directo en el escritorio", true), ("Iniciar con Windows, en la bandeja", autostart)],
+            danger: false,
+        };
+        let Some(chosen) = dialog::open(HWND::default(), &window) else { return };
+        (desktop, autostart) = (chosen[0], chosen[1]);
     }
     match copy(desktop, autostart) {
         Ok(exe) if !silent => {
             if let Err(e) = Command::new(exe).spawn() {
-                ask(&format!("Instalado, pero no se pudo abrir: {e}"), MB_ICONWARNING);
+                notice(TITLE, &format!("Instalado, pero no se pudo abrir: {e}"));
             }
         }
         Ok(_) => {}
         Err(e) => {
             if !silent {
-                ask(&format!("No se pudo instalar: {e}"), MB_ICONERROR);
+                notice(TITLE, &format!("No se pudo instalar: {e}"));
             }
             std::process::exit(1);
         }
@@ -130,8 +136,15 @@ pub fn install(silent: bool) {
 }
 
 pub fn uninstall(silent: bool) {
-    let question = "¿Desinstalar Freeblock de este PC?\n\nTus favoritos, juegos añadidos y horas se conservan.";
-    if !silent && ask(question, MB_OKCANCEL | MB_ICONQUESTION | MB_DEFBUTTON2) != IDOK {
+    let question = Dialog {
+        title: "Freeblock",
+        message: "¿Desinstalar Freeblock de este PC?\n\nTus favoritos, juegos añadidos y horas se conservan.",
+        yes: "Desinstalar",
+        no: Some("Cancelar"),
+        checks: &[],
+        danger: true,
+    };
+    if !silent && dialog::open(HWND::default(), &question).is_none() {
         return;
     }
     let Ok(p) = places() else { std::process::exit(1) };

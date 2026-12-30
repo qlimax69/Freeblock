@@ -23,4 +23,4 @@ CODIGO (rust\src\)
   files_view.rs     Vistas de archivos            treemap.rs      Mapa del disco
   startup.rs        Arranque de Windows           shell.rs        Bandeja y atajo global
   install.rs        Instalar y desinstalar        manual.rs       Juegos a mano
-  theme.rs          Paletas de color
+  theme.rs          Paletas de color              dialog.rs       Avisos e instalador
