@@ -1,0 +1,433 @@
+﻿<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:l="clr-namespace:EspacioLimpio;assembly=EspacioLimpio"
+      Background="{DynamicResource Fondo}" TextElement.Foreground="{DynamicResource Tinta}">
+
+  <Grid x:Name="Contenido">
+    <!-- Consola: imagen del juego elegido a sangre, detrás de todo -->
+    <Grid x:Name="FondoConsola" Visibility="Collapsed">
+      <Image x:Name="Hero" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Top"/>
+      <Border>
+        <Border.Background>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Offset="0" Color="{DynamicResource FondoColor80}"/>
+            <GradientStop Offset="0.18" Color="{DynamicResource FondoColor20}"/>
+            <GradientStop Offset="0.62" Color="{DynamicResource FondoColor}"/>
+          </LinearGradientBrush>
+        </Border.Background>
+      </Border>
+      <Border>
+        <Border.Background>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+            <GradientStop Offset="0" Color="{DynamicResource FondoColor}"/>
+            <GradientStop Offset="0.6" Color="{DynamicResource FondoColor0}"/>
+          </LinearGradientBrush>
+        </Border.Background>
+      </Border>
+    </Grid>
+
+    <DockPanel x:Name="Cuerpo">
+      <!-- PANEL: barra lateral -->
+      <Border x:Name="ChromePanel" DockPanel.Dock="Left" Width="218" Background="{DynamicResource Panel}" Padding="14,20,14,14">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="EspacioLimpio" Style="{StaticResource Titulo}" FontSize="22" Margin="10,0,0,20"/>
+          <StackPanel DockPanel.Dock="Bottom">
+            <TextBlock Text="Interfaz" Style="{StaticResource TextoTenue}" FontSize="12.5" Margin="10,0,0,4"/>
+            <ListBox x:Name="SelPanel" Tag="interfaz" Style="{StaticResource SelectorInterfaz}"/>
+          </StackPanel>
+          <ListBox x:Name="NavPanel" Tag="nav" Style="{StaticResource Lista}" AutomationProperties.Name="Secciones">
+            <ListBox.ItemContainerStyle>
+              <Style TargetType="ListBoxItem" BasedOn="{StaticResource ItemNav}"><Setter Property="Padding" Value="10,9"/><Setter Property="Margin" Value="0,0,0,2"/></Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <DockPanel>
+                  <TextBlock Style="{StaticResource Icono}" Text="{Binding Glyph}" Width="30"/>
+                  <TextBlock DockPanel.Dock="Right" Text="{Binding Badge}" FontFamily="Bahnschrift, Segoe UI" FontSize="13" VerticalAlignment="Center"/>
+                  <TextBlock Text="{Binding Label}" FontSize="14"/>
+                </DockPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+
+      <!-- CONSOLA: pestañas arriba -->
+      <DockPanel x:Name="ChromeConsola" DockPanel.Dock="Top" Margin="36,14,28,0">
+        <ListBox x:Name="SelConsola" DockPanel.Dock="Right" Tag="interfaz" Style="{StaticResource SelectorInterfaz}"/>
+        <ListBox x:Name="NavConsola" Tag="nav" Style="{StaticResource Lista}" ItemContainerStyle="{StaticResource ItemPestana}" AutomationProperties.Name="Secciones">
+          <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+          <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}" FontFamily="Bahnschrift, Segoe UI" FontSize="15"/></DataTemplate></ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+
+      <!-- MAPA: leyenda y herramientas abajo -->
+      <Border x:Name="ChromeMapa" DockPanel.Dock="Bottom" Background="{DynamicResource Panel}" Padding="12,5">
+        <DockPanel>
+          <ListBox x:Name="SelMapa" DockPanel.Dock="Right" Tag="interfaz" Style="{StaticResource SelectorInterfaz}" VerticalAlignment="Center"/>
+          <ListBox x:Name="NavMapa" Tag="nav" Style="{StaticResource Lista}" AutomationProperties.Name="Secciones">
+            <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+            <ListBox.ItemContainerStyle>
+              <Style TargetType="ListBoxItem" BasedOn="{StaticResource ItemNav}"><Setter Property="Padding" Value="8,6"/><Setter Property="MinWidth" Value="76"/></Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <StackPanel>
+                  <TextBlock Style="{StaticResource Icono}" Text="{Binding Glyph}" FontSize="17" HorizontalAlignment="Center"/>
+                  <TextBlock Text="{Binding Label}" FontSize="12.5" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+
+      <Grid x:Name="Paginas">
+        <!-- INICIO · Panel -->
+        <ScrollViewer x:Name="PagInicioPanel" VerticalScrollBarVisibility="Auto" Focusable="False">
+          <StackPanel>
+            <DockPanel Margin="0,0,0,20">
+              <Button DockPanel.Dock="Right" Tag="refrescar" Content="Actualizar"/>
+              <TextBlock x:Name="TituloInicio" Style="{StaticResource Titulo}"/>
+            </DockPanel>
+            <StackPanel x:Name="BarrasDiscos"/>
+            <Grid Margin="0,12,0,0">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="1.15*"/><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              <StackPanel>
+                <TextBlock Text="Seguir jugando" Style="{StaticResource Subtitulo}"/>
+                <ItemsControl x:Name="Recientes" ItemTemplate="{StaticResource FilaReciente}" Focusable="False"/>
+                <TextBlock x:Name="SinJuegos" Visibility="Collapsed" Style="{StaticResource TextoTenue}" Text="Todavía no hay juegos. Instala uno o añádelo a mano desde Juegos."/>
+              </StackPanel>
+              <StackPanel Grid.Column="2">
+                <TextBlock Text="Espacio que puedes recuperar" Style="{StaticResource Subtitulo}"/>
+                <ItemsControl x:Name="LimpiezaInicio" ItemTemplate="{StaticResource FilaLimpieza}" Focusable="False"/>
+                <DockPanel x:Name="Olvidados" Visibility="Collapsed" Margin="4,14,0,0">
+                  <Button DockPanel.Dock="Right" Tag="olvidados" Content="Ver" Width="84" Padding="0,7"/>
+                  <StackPanel Margin="0,0,16,0">
+                    <TextBlock Text="Juegos olvidados" FontSize="14.5" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="OlvidadosTexto" Style="{StaticResource TextoTenue}" FontSize="12.5"/>
+                  </StackPanel>
+                </DockPanel>
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </ScrollViewer>
+
+        <!-- INICIO · Consola -->
+        <DockPanel x:Name="PagInicioConsola">
+          <StackPanel x:Name="DiscosConsola" DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0"/>
+          <ListBox x:Name="Estante" DockPanel.Dock="Bottom" Tag="estante" Style="{StaticResource Lista}" Height="272" Margin="-4,0,0,0" AutomationProperties.Name="Tus juegos"
+                   ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+            <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Margin="8,0"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Border x:Name="Marco" Width="150" Height="222" Margin="0,18,14,14" BorderThickness="3" BorderBrush="Transparent" Padding="2" RenderTransformOrigin="0.5,1">
+                  <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                  <ContentControl Content="{Binding}" ContentTemplate="{StaticResource Caratula}" Focusable="False"/>
+                </Border>
+                <DataTemplate.Triggers>
+                  <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                    <Setter TargetName="Marco" Property="BorderBrush" Value="{DynamicResource Acento}"/>
+                    <Setter TargetName="Marco" Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX="1.07" ScaleY="1.07"/></Setter.Value></Setter>
+                  </DataTrigger>
+                </DataTemplate.Triggers>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <StackPanel x:Name="FichaConsola" VerticalAlignment="Bottom" HorizontalAlignment="Left" MaxWidth="620" Margin="4,0,0,14">
+            <TextBlock Text="{Binding Name}" Style="{StaticResource Titulo}" FontSize="52" LineHeight="54" LineStackingStrategy="BlockLineHeight" TextWrapping="Wrap" MaxHeight="162"/>
+            <TextBlock FontSize="15" Margin="0,6,0,16">
+              <Run Text="{Binding UsageText, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding SizeText, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding Platform, Mode=OneWay}"/>
+            </TextBlock>
+            <StackPanel Orientation="Horizontal">
+              <Button Style="{StaticResource BtnLanzar}" FontSize="18" Padding="38,12" Margin="0,0,12,0" Content="{Binding LaunchLabel}"/>
+              <Button Style="{StaticResource BtnFavorito}" FontSize="19" Width="44" Height="44"/>
+              <Button Style="{StaticResource BtnIcono}" FontSize="19" Width="44" Height="44" Tag="carpeta" Content="&#xE838;" ToolTip="Abrir carpeta" AutomationProperties.Name="Abrir carpeta" IsEnabled="{Binding HasLocation}"/>
+            </StackPanel>
+          </StackPanel>
+        </DockPanel>
+
+        <!-- INICIO · Mapa -->
+        <Grid x:Name="PagInicioMapa">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="272"/></Grid.ColumnDefinitions>
+          <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Rectangle Width="13" Height="13" Fill="{DynamicResource MapaJuegos}"/><TextBlock Text="Juegos" FontSize="13" Margin="6,0,16,0"/>
+                <Rectangle Width="13" Height="13" Fill="{DynamicResource MapaProgramas}"/><TextBlock Text="Programas" FontSize="13" Margin="6,0,16,0"/>
+                <Rectangle Width="13" Height="13" Fill="{DynamicResource MapaArchivos}"/><TextBlock Text="Archivos escaneados" FontSize="13" Margin="6,0,0,0"/>
+              </StackPanel>
+              <ListBox x:Name="DiscosMapa" Tag="discoMapa" Style="{StaticResource Chips}" AutomationProperties.Name="Disco"/>
+            </DockPanel>
+            <ListBox x:Name="Mapa" Style="{StaticResource Lista}" ItemContainerStyle="{StaticResource ItemMapa}" AutomationProperties.Name="Mapa del disco" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+              <ListBox.ItemsPanel><ItemsPanelTemplate><l:TreemapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
+            </ListBox>
+          </DockPanel>
+          <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="22,4,0,0">
+            <ContentControl Content="{Binding SelectedItem.Content, ElementName=Mapa}" Focusable="False"/>
+          </ScrollViewer>
+        </Grid>
+
+        <!-- JUEGOS -->
+        <DockPanel x:Name="PagJuegos">
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+              <Button Tag="anadirJuego" Content="Añadir juego" Margin="0,0,8,0"/>
+              <Button Tag="refrescar" Content="Actualizar"/>
+            </StackPanel>
+            <StackPanel>
+              <TextBlock Text="Juegos" Style="{StaticResource Titulo}"/>
+              <TextBlock x:Name="ResumenJuegos" Style="{StaticResource TextoTenue}"/>
+            </StackPanel>
+          </DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <Button x:Name="VistaJuegos" DockPanel.Dock="Right" Tag="vistaJuegos" Width="110" Height="36" Padding="0"/>
+            <ComboBox x:Name="OrdenJuegos" DockPanel.Dock="Right" Width="210" SelectedIndex="0" Margin="8,0" AutomationProperties.Name="Ordenar juegos">
+              <ComboBoxItem Content="Favoritos y recientes"/>
+              <ComboBoxItem Content="Más tiempo sin jugar"/>
+              <ComboBoxItem Content="Más horas jugadas"/>
+              <ComboBoxItem Content="Los que más ocupan"/>
+              <ComboBoxItem Content="Nombre"/>
+            </ComboBox>
+            <TextBox x:Name="BuscarJuegos" Tag="Buscar por nombre o plataforma" AutomationProperties.Name="Buscar juegos"/>
+          </DockPanel>
+          <ListBox x:Name="ChipsJuegos" DockPanel.Dock="Top" Tag="filtroJuegos" Style="{StaticResource Chips}" Margin="0,0,0,8" AutomationProperties.Name="Plataforma"/>
+          <Border x:Name="FichaJuego" DockPanel.Dock="Right" Width="250" Padding="22,4,0,0">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+              <ContentControl Content="{Binding SelectedItem, ElementName=ListaCaratulas}" Focusable="False"/>
+            </ScrollViewer>
+          </Border>
+          <Grid>
+            <ListBox x:Name="ListaJuegos" Style="{StaticResource Lista}" ItemTemplate="{StaticResource FilaInstalada}"/>
+            <ListBox x:Name="ListaCaratulas" Tag="caratulas" Style="{StaticResource Lista}" ItemTemplate="{StaticResource TarjetaJuego}" ScrollViewer.CanContentScroll="False">
+              <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
+            </ListBox>
+            <TextBlock x:Name="VacioJuegos" Style="{StaticResource TextoTenue}" Text="Ningún juego coincide con la búsqueda." Visibility="Collapsed"/>
+          </Grid>
+        </DockPanel>
+
+        <!-- PROGRAMAS -->
+        <DockPanel x:Name="PagProgramas">
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+            <Button DockPanel.Dock="Right" Tag="refrescar" Content="Actualizar"/>
+            <StackPanel>
+              <TextBlock Text="Programas" Style="{StaticResource Titulo}"/>
+              <TextBlock x:Name="ResumenProgramas" Style="{StaticResource TextoTenue}"/>
+            </StackPanel>
+          </DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <ComboBox x:Name="OrdenProgramas" DockPanel.Dock="Right" Width="210" SelectedIndex="0" Margin="8,0,0,0" AutomationProperties.Name="Ordenar programas">
+              <ComboBoxItem Content="Los que más ocupan"/>
+              <ComboBoxItem Content="Instalados hace menos"/>
+              <ComboBoxItem Content="Nombre"/>
+            </ComboBox>
+            <TextBox x:Name="BuscarProgramas" Tag="Buscar por nombre o fabricante" AutomationProperties.Name="Buscar programas"/>
+          </DockPanel>
+          <Grid>
+            <ListBox x:Name="ListaProgramas" Style="{StaticResource Lista}" ItemTemplate="{StaticResource FilaInstalada}"/>
+            <TextBlock x:Name="VacioProgramas" Style="{StaticResource TextoTenue}" Text="Ningún programa coincide con la búsqueda." Visibility="Collapsed"/>
+          </Grid>
+        </DockPanel>
+
+        <!-- LIMPIEZA -->
+        <ScrollViewer x:Name="PagLimpieza" VerticalScrollBarVisibility="Auto" Focusable="False">
+          <StackPanel MaxWidth="860" HorizontalAlignment="Left">
+            <TextBlock Text="Limpieza" Style="{StaticResource Titulo}"/>
+            <TextBlock Style="{StaticResource TextoTenue}" Margin="0,0,0,12" Text="Datos que los programas vuelven a crear cuando los necesitan. Lo que esté en uso se salta."/>
+            <ItemsControl x:Name="ListaLimpieza" ItemTemplate="{StaticResource FilaLimpieza}" Focusable="False"/>
+          </StackPanel>
+        </ScrollViewer>
+
+        <!-- ARCHIVOS -->
+        <DockPanel x:Name="PagArchivos">
+          <StackPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+            <TextBlock Text="Archivos pesados" Style="{StaticResource Titulo}"/>
+            <TextBlock x:Name="ResumenArchivos" Style="{StaticResource TextoTenue}" Text="Elige dónde buscar y pulsa Escanear. Nada se borra sin que lo confirmes."/>
+          </StackPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+            <Button x:Name="BtnEscanear" DockPanel.Dock="Right" Tag="escanear" Style="{StaticResource BtnAcento}" Content="Escanear" Width="110" Height="36" Padding="0"/>
+            <ComboBox x:Name="TamanoMinimo" DockPanel.Dock="Right" Width="150" SelectedIndex="1" Margin="8,0" AutomationProperties.Name="Tamaño mínimo">
+              <ComboBoxItem Content="Desde 10 MB" Tag="10"/>
+              <ComboBoxItem Content="Desde 50 MB" Tag="50"/>
+              <ComboBoxItem Content="Desde 100 MB" Tag="100"/>
+              <ComboBoxItem Content="Desde 500 MB" Tag="500"/>
+              <ComboBoxItem Content="Desde 1 GB" Tag="1024"/>
+            </ComboBox>
+            <ComboBox x:Name="DondeEscanear" AutomationProperties.Name="Dónde buscar">
+              <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/></DataTemplate></ComboBox.ItemTemplate>
+            </ComboBox>
+          </DockPanel>
+          <Border x:Name="BarraSeleccion" DockPanel.Dock="Bottom" Visibility="Collapsed" Background="{DynamicResource Elevado}" CornerRadius="{DynamicResource Radio}" Padding="16,10" Margin="0,10,0,0">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Tag="papelera" Style="{StaticResource BtnAcento}" Content="Enviar a la Papelera"/>
+              <Button DockPanel.Dock="Right" Tag="desmarcar" Content="Desmarcar todo" Margin="0,0,8,0"/>
+              <TextBlock x:Name="TextoSeleccion" Style="{StaticResource Cifra}"/>
+            </DockPanel>
+          </Border>
+          <DockPanel x:Name="FiltrosArchivos" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,8">
+            <ListBox x:Name="ChipsArchivos" DockPanel.Dock="Top" Tag="filtroArchivos" Style="{StaticResource Chips}" Margin="0,0,0,4" AutomationProperties.Name="Tipo de archivo"/>
+            <ComboBox x:Name="OrdenArchivos" DockPanel.Dock="Right" Width="210" SelectedIndex="0" Margin="8,0,0,0" AutomationProperties.Name="Ordenar archivos">
+              <ComboBoxItem Content="Los que más ocupan"/>
+              <ComboBoxItem Content="Más antiguos"/>
+              <ComboBoxItem Content="Más recientes"/>
+              <ComboBoxItem Content="Nombre"/>
+            </ComboBox>
+            <TextBox x:Name="BuscarArchivos" Tag="Filtrar por nombre o carpeta" AutomationProperties.Name="Filtrar archivos"/>
+          </DockPanel>
+          <ListBox x:Name="ListaArchivos" Style="{StaticResource Lista}" ItemTemplate="{StaticResource FilaArchivo}"/>
+        </DockPanel>
+
+        <!-- CARPETAS -->
+        <DockPanel x:Name="PagCarpetas">
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+            <Button DockPanel.Dock="Right" Tag="irArchivos" Content="Nuevo escaneo"/>
+            <StackPanel>
+              <TextBlock Text="Carpetas pesadas" Style="{StaticResource Titulo}"/>
+              <TextBlock x:Name="ResumenCarpetas" Style="{StaticResource TextoTenue}" Text="Aparecen aquí después de escanear en Archivos."/>
+            </StackPanel>
+          </DockPanel>
+          <ListBox x:Name="ListaCarpetas" Style="{StaticResource Lista}" ItemTemplate="{StaticResource FilaCarpeta}"/>
+        </DockPanel>
+
+        <!-- DUPLICADOS -->
+        <DockPanel x:Name="PagDuplicados">
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+              <Button x:Name="BtnMarcarCopias" Tag="marcarCopias" Content="Marcar todas menos la más antigua" Margin="0,0,8,0" Visibility="Collapsed"/>
+              <Button x:Name="BtnDuplicados" Tag="duplicados" Style="{StaticResource BtnAcento}" Content="Buscar duplicados"/>
+            </StackPanel>
+            <StackPanel Margin="0,0,20,0">
+              <TextBlock Text="Duplicados" Style="{StaticResource Titulo}"/>
+              <TextBlock x:Name="ResumenDuplicados" Style="{StaticResource TextoTenue}" Text="Compara el contenido completo de los archivos del último escaneo, no solo el nombre."/>
+            </StackPanel>
+          </DockPanel>
+          <Border x:Name="BarraDuplicados" DockPanel.Dock="Bottom" Visibility="Collapsed" Background="{DynamicResource Elevado}" CornerRadius="{DynamicResource Radio}" Padding="16,10" Margin="0,10,0,0">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Tag="papelera" Style="{StaticResource BtnAcento}" Content="Enviar a la Papelera"/>
+              <Button DockPanel.Dock="Right" Tag="desmarcar" Content="Desmarcar todo" Margin="0,0,8,0"/>
+              <TextBlock x:Name="TextoDuplicados" Style="{StaticResource Cifra}"/>
+            </DockPanel>
+          </Border>
+          <ListBox x:Name="ListaDuplicados" Style="{StaticResource Lista}" ItemTemplate="{StaticResource GrupoDuplicado}"/>
+        </DockPanel>
+
+        <!-- ARRANQUE -->
+        <DockPanel x:Name="PagArranque">
+          <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+            <TextBlock Text="Arranque" Style="{StaticResource Titulo}"/>
+            <TextBlock Style="{StaticResource TextoTenue}" Text="Programas que se abren al encender el PC. Desactivarlos no los desinstala y puedes volver a activarlos. Las aplicaciones de la Microsoft Store se gestionan en Configuración de Windows."/>
+          </StackPanel>
+          <ListBox x:Name="ListaArranque" Style="{StaticResource Lista}" ItemTemplate="{StaticResource FilaArranque}"/>
+        </DockPanel>
+
+        <!-- AJUSTES -->
+        <ScrollViewer x:Name="PagAjustes" VerticalScrollBarVisibility="Auto" Focusable="False">
+          <StackPanel MaxWidth="900" HorizontalAlignment="Left">
+            <TextBlock Text="Ajustes" Style="{StaticResource Titulo}" Margin="0,0,0,18"/>
+            <TextBlock Text="Interfaz" Style="{StaticResource Subtitulo}"/>
+            <ListBox x:Name="SelAjustes" Tag="interfaz" Style="{StaticResource Lista}" AutomationProperties.Name="Interfaz" Margin="0,0,0,24">
+              <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem" BasedOn="{StaticResource ItemNav}"><Setter Property="Padding" Value="14,11"/></Style>
+              </ListBox.ItemContainerStyle>
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <DockPanel>
+                    <TextBlock Style="{StaticResource Icono}" Text="{Binding Glyph}" FontSize="22" Width="44"/>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Badge}" Style="{StaticResource TextoTenue}" VerticalAlignment="Center"/>
+                    <StackPanel>
+                      <TextBlock Text="{Binding Label}" FontSize="15" FontWeight="SemiBold"/>
+                      <TextBlock Text="{Binding Detail}" Style="{StaticResource TextoTenue}"/>
+                    </StackPanel>
+                  </DockPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Text="Colores" Style="{StaticResource Subtitulo}"/>
+            <ListBox x:Name="SelPaleta" Tag="paleta" Style="{StaticResource Lista}" AutomationProperties.Name="Colores" Margin="0,0,0,24">
+              <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
+              <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem" BasedOn="{StaticResource ItemNav}"><Setter Property="Padding" Value="8"/></Style>
+              </ListBox.ItemContainerStyle>
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel Width="132">
+                    <Border Background="{Binding Fondo}" Height="62" BorderBrush="{DynamicResource Borde}" BorderThickness="1" CornerRadius="{DynamicResource Radio}">
+                      <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" Margin="8">
+                        <Rectangle Width="34" Height="16" Fill="{Binding Acento}"/>
+                        <Rectangle Width="16" Height="16" Fill="{Binding Programas}" Margin="4,0,0,0"/>
+                        <Rectangle Width="16" Height="16" Fill="{Binding Archivos}" Margin="4,0,0,0"/>
+                      </StackPanel>
+                    </Border>
+                    <TextBlock Text="{Binding Label}" FontSize="13.5" Margin="2,6,0,0"/>
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Text="Comportamiento" Style="{StaticResource Subtitulo}"/>
+            <CheckBox x:Name="AjArranque" Tag="ajArranque" Content="Iniciar EspacioLimpio con Windows, en segundo plano" Margin="0,0,0,12"/>
+            <CheckBox x:Name="AjBandeja" Tag="ajBandeja" Content="Al cerrar la ventana, seguir junto al reloj" Margin="0,0,0,6"/>
+            <TextBlock Style="{StaticResource TextoTenue}" Margin="30,0,0,16" Text="Así puede contar las horas de los juegos que no son de Steam. Con la aplicación cerrada no se registran."/>
+            <TextBlock x:Name="AjAtajo" Style="{StaticResource TextoTenue}"/>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </DockPanel>
+
+    <!-- MINI: buscar y abrir -->
+    <DockPanel x:Name="Mini" Visibility="Collapsed" Margin="14">
+      <TextBox x:Name="BuscarMini" DockPanel.Dock="Top" Tag="¿Qué quieres abrir?" FontSize="18" AutomationProperties.Name="Buscar juego o programa"/>
+      <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+        <ListBox x:Name="SelMini" DockPanel.Dock="Right" Tag="interfaz" Style="{StaticResource SelectorInterfaz}"/>
+        <TextBlock x:Name="LibreMini" Style="{StaticResource TextoTenue}" VerticalAlignment="Center"/>
+      </DockPanel>
+      <Grid Margin="0,10,0,0">
+        <ListBox x:Name="ListaMini" Tag="mini" Style="{StaticResource Lista}" AutomationProperties.Name="Resultados">
+          <ListBox.ItemContainerStyle>
+            <Style TargetType="ListBoxItem" BasedOn="{StaticResource ItemNav}"><Setter Property="Padding" Value="8,7"/><Setter Property="AutomationProperties.Name" Value="{Binding Name}"/><Setter Property="Foreground" Value="{DynamicResource Tinta}"/></Style>
+          </ListBox.ItemContainerStyle>
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <DockPanel>
+                <Image Source="{Binding Icon, IsAsync=True}" Width="24" Height="24" Margin="0,0,12,0"/>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Platform}" Style="{StaticResource TextoTenue}" FontSize="12.5" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                <TextBlock Text="{Binding Name}" FontSize="14.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+              </DockPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock x:Name="VacioMini" Style="{StaticResource TextoTenue}" Text="Nada con ese nombre." Visibility="Collapsed" Margin="8"/>
+      </Grid>
+    </DockPanel>
+  </Grid>
+
+  <!-- Trabajo en curso -->
+  <Border x:Name="Progreso" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="24" Width="560" MaxWidth="560" Background="{DynamicResource Tinta}" CornerRadius="{DynamicResource Radio}" Padding="16,12">
+    <DockPanel TextElement.Foreground="{DynamicResource Fondo}">
+      <Button DockPanel.Dock="Right" Tag="detener" Content="Detener" Margin="14,0,0,0"/>
+      <StackPanel VerticalAlignment="Center">
+        <TextBlock x:Name="ProgresoTexto" FontSize="14" FontWeight="SemiBold"/>
+        <TextBlock x:Name="ProgresoRuta" FontSize="12.5" TextTrimming="CharacterEllipsis" Margin="0,2,0,6"/>
+        <ProgressBar x:Name="ProgresoBarra"/>
+      </StackPanel>
+    </DockPanel>
+  </Border>
+
+  <Border x:Name="Aviso" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="24" MaxWidth="560" Background="{DynamicResource Tinta}" CornerRadius="{DynamicResource Radio}" Padding="16,11" AutomationProperties.LiveSetting="Polite">
+    <TextBlock x:Name="AvisoTexto" Foreground="{DynamicResource Fondo}" FontSize="14" TextWrapping="Wrap"/>
+  </Border>
+
+  <!-- Confirmación -->
+  <Grid x:Name="Dialogo" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">
+    <Border Background="{DynamicResource FondoVelo}"/>
+    <Border Background="{DynamicResource Elevado}" BorderBrush="{DynamicResource Borde}" BorderThickness="1" CornerRadius="{DynamicResource Radio}" Padding="24" MaxWidth="460" Margin="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <StackPanel>
+        <TextBlock x:Name="DialogoTitulo" Style="{StaticResource Titulo}" FontSize="21" TextWrapping="Wrap" Margin="0,0,0,8"/>
+        <TextBlock x:Name="DialogoTexto" Style="{StaticResource TextoTenue}" FontSize="14" Margin="0,0,0,20"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+          <Button x:Name="DialogoNo" Tag="dialogoNo" Content="Cancelar" Margin="0,0,8,0"/>
+          <Button x:Name="DialogoSi" Tag="dialogoSi" Style="{StaticResource BtnAcento}"/>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </Grid>
+</Grid>

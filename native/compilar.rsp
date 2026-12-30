@@ -1,0 +1,8 @@
+/nologo /optimize+ /utf8output /platform:x64
+/lib:C:\Windows\Microsoft.NET\Framework64\v4.0.30319\WPF
+/reference:PresentationFramework.dll /reference:PresentationCore.dll /reference:WindowsBase.dll /reference:System.Xaml.dll
+/reference:UIAutomationTypes.dll /reference:UIAutomationProvider.dll
+/reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll
+/reference:System.dll /reference:System.Core.dll /reference:System.Xml.dll /reference:System.Xml.Linq.dll /reference:Microsoft.CSharp.dll
+/resource:native\ui\Estilos.xaml,Estilos.xaml /resource:native\ui\Ventana.xaml,Ventana.xaml
+native\Models.cs native\ScannerEngine.cs native\Launcher.cs native\SystemTools.cs native\Treemap.cs native\AppSettings.cs native\Theme.cs
