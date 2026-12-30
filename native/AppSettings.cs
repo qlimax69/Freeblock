@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Web.Script.Serialization;
 
-namespace EspacioLimpio
+namespace Freeblock
 {
     public class ManualGame
     {
@@ -33,17 +33,21 @@ namespace EspacioLimpio
             LastPlayed = new Dictionary<string, string>();
         }
 
-        public static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "EspacioLimpio");
+        public static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Freeblock");
         private static readonly string FilePath = Path.Combine(Folder, "ajustes.json");
+
+        // Nombre anterior del programa: sus ajustes se leen hasta que se guarden con el nuevo.
+        public static readonly string OldFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "EspacioLimpio");
 
         public static AppSettings Load()
         {
-            if (!File.Exists(FilePath)) return new AppSettings();
-            try { return new JavaScriptSerializer().Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings(); }
+            string path = File.Exists(FilePath) ? FilePath : Path.Combine(OldFolder, "ajustes.json");
+            if (!File.Exists(path)) return new AppSettings();
+            try { return new JavaScriptSerializer().Deserialize<AppSettings>(File.ReadAllText(path)) ?? new AppSettings(); }
             catch (Exception)
             {
                 // Ilegible: se aparta en vez de sobrescribirlo, por si se quiere recuperar.
-                File.Copy(FilePath, FilePath + ".roto", true);
+                File.Copy(path, path + ".roto", true);
                 return new AppSettings();
             }
         }

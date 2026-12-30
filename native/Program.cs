@@ -6,18 +6,18 @@ using System.Runtime.Versioning;
 using System.Threading;
 using System.Windows;
 
-[assembly: AssemblyTitle("EspacioLimpio")]
-[assembly: AssemblyProduct("EspacioLimpio")]
+[assembly: AssemblyTitle("Freeblock")]
+[assembly: AssemblyProduct("Freeblock")]
 [assembly: AssemblyVersion("2.0.0.0")]
 [assembly: AssemblyFileVersion("2.0.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
-namespace EspacioLimpio
+namespace Freeblock
 {
     public static class Program
     {
-        public const string ShowEvent = @"Local\EspacioLimpio.Mostrar";
-        public const string ExitEvent = @"Local\EspacioLimpio.Salir";
+        public const string ShowEvent = @"Local\Freeblock.Mostrar";
+        public const string ExitEvent = @"Local\Freeblock.Salir";
 
         [STAThread]
         public static void Main(string[] args)

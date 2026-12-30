@@ -6,7 +6,7 @@ using System.Security.Cryptography;
 using System.Threading;
 using Microsoft.Win32;
 
-namespace EspacioLimpio
+namespace Freeblock
 {
     public static class SystemTools
     {
@@ -183,15 +183,15 @@ namespace EspacioLimpio
         // --- Arranque de la propia aplicación ---
         public static bool StartsWithWindows
         {
-            get { using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue("EspacioLimpio") != null; }
+            get { using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue("Freeblock") != null; }
         }
 
         public static void SetStartsWithWindows(string exe, bool enabled)
         {
             using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
             {
-                if (enabled) k.SetValue("EspacioLimpio", "\"" + exe + "\" --segundo-plano");
-                else k.DeleteValue("EspacioLimpio", false);
+                if (enabled) k.SetValue("Freeblock", "\"" + exe + "\" --segundo-plano");
+                else k.DeleteValue("Freeblock", false);
             }
         }
     }

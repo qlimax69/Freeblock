@@ -21,7 +21,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
-namespace EspacioLimpio
+namespace Freeblock
 {
     public class MainWindow : Window
     {
@@ -71,7 +71,7 @@ namespace EspacioLimpio
 
         public MainWindow()
         {
-            Title = "EspacioLimpio";
+            Title = "Freeblock";
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
             FontSize = 14;
@@ -941,7 +941,7 @@ namespace EspacioLimpio
             {
                 if (!(ex is UnauthorizedAccessException || ex is System.Security.SecurityException)) throw;
                 item.Enabled = item.Enabled; // devuelve la casilla a su estado real
-                Toast(item.Name + " afecta a todos los usuarios. Para cambiarlo, abre EspacioLimpio como administrador.");
+                Toast(item.Name + " afecta a todos los usuarios. Para cambiarlo, abre Freeblock como administrador.");
             }
         }
 
@@ -981,11 +981,11 @@ namespace EspacioLimpio
         private void SetupTray()
         {
             _tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
-            _tray.Text = "EspacioLimpio";
+            _tray.Text = "Freeblock";
             _tray.Visible = true;
             _tray.MouseClick += (s, e) => { if (e.Button == Forms.MouseButtons.Left) Reveal(); };
             var menu = new Forms.ContextMenuStrip();
-            menu.Items.Add("Abrir EspacioLimpio");
+            menu.Items.Add("Abrir Freeblock");
             menu.Opening += (s, e) =>
             {
                 menu.Items.Clear();
@@ -995,7 +995,7 @@ namespace EspacioLimpio
                     menu.Items.Add(g.Name.Replace("&", "&&"), null, (a, b) => Launch(game));
                 }
                 if (menu.Items.Count > 0) menu.Items.Add("-");
-                menu.Items.Add("Abrir EspacioLimpio", null, (a, b) => Reveal());
+                menu.Items.Add("Abrir Freeblock", null, (a, b) => Reveal());
                 menu.Items.Add("Salir", null, (a, b) => Exit());
             };
             _tray.ContextMenuStrip = menu;

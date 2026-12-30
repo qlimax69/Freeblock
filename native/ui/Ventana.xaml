@@ -1,6 +1,6 @@
 ﻿<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-      xmlns:l="clr-namespace:EspacioLimpio;assembly=EspacioLimpio"
+      xmlns:l="clr-namespace:Freeblock;assembly=Freeblock"
       Background="{DynamicResource Fondo}" TextElement.Foreground="{DynamicResource Tinta}">
 
   <Grid x:Name="Contenido">
@@ -30,7 +30,7 @@
       <!-- PANEL: barra lateral -->
       <Border x:Name="ChromePanel" DockPanel.Dock="Left" Width="218" Background="{DynamicResource Panel}" Padding="14,20,14,14">
         <DockPanel>
-          <TextBlock DockPanel.Dock="Top" Text="EspacioLimpio" Style="{StaticResource Titulo}" FontSize="22" Margin="10,0,0,20"/>
+          <TextBlock DockPanel.Dock="Top" Text="Freeblock" Style="{StaticResource Titulo}" FontSize="22" Margin="10,0,0,20"/>
           <StackPanel DockPanel.Dock="Bottom">
             <TextBlock Text="Interfaz" Style="{StaticResource TextoTenue}" FontSize="12.5" Margin="10,0,0,4"/>
             <ListBox x:Name="SelPanel" Tag="interfaz" Style="{StaticResource SelectorInterfaz}"/>
@@ -364,7 +364,7 @@
               </ListBox.ItemTemplate>
             </ListBox>
             <TextBlock Text="Comportamiento" Style="{StaticResource Subtitulo}"/>
-            <CheckBox x:Name="AjArranque" Tag="ajArranque" Content="Iniciar EspacioLimpio con Windows, en segundo plano" Margin="0,0,0,12"/>
+            <CheckBox x:Name="AjArranque" Tag="ajArranque" Content="Iniciar Freeblock con Windows, en segundo plano" Margin="0,0,0,12"/>
             <CheckBox x:Name="AjBandeja" Tag="ajBandeja" Content="Al cerrar la ventana, seguir junto al reloj" Margin="0,0,0,6"/>
             <TextBlock Style="{StaticResource TextoTenue}" Margin="30,0,0,16" Text="Así puede contar las horas de los juegos que no son de Steam. Con la aplicación cerrada no se registran."/>
             <TextBlock x:Name="AjAtajo" Style="{StaticResource TextoTenue}"/>

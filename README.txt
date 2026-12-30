@@ -1,10 +1,10 @@
-EspacioLimpio 2 - Tus juegos y el espacio de tu disco, en Windows 10/11
+Freeblock 2 - Tus juegos y el espacio de tu disco, en Windows 10/11
 ======================================================================
 
 INSTALAR
-  EspacioLimpio-Setup.exe   Instala para tu usuario, sin permisos de administrador.
+  Freeblock-Setup.exe   Instala para tu usuario, sin permisos de administrador.
                             Se desinstala desde Configuracion > Aplicaciones.
-  EspacioLimpio.exe         Lo mismo sin instalar.
+  Freeblock.exe         Lo mismo sin instalar.
 
   Los .exe no llevan firma digital. Con Smart App Control activado, Windows puede bloquearlos.
 
@@ -21,7 +21,7 @@ CODIGO (native/)
   Theme.cs           Paletas de color            ui/Estilos.xaml   Aspecto de botones, listas y fichas
   ScannerEngine.cs   Discos, juegos, programas, escaneo y Papelera
   Launcher.cs        Como se inicia cada juego   SystemTools.cs    Limpieza, duplicados y arranque
-  Treemap.cs         Mapa del disco              AppSettings.cs    Ajustes (%APPDATA%\EspacioLimpio)
+  Treemap.cs         Mapa del disco              AppSettings.cs    Ajustes (%APPDATA%\Freeblock)
   Installer.cs       Instalar y desinstalar      Pruebas.cs        Pruebas
 
 COPIA DEL ORIGINAL

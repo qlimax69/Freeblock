@@ -5,7 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Windows;
 
-namespace EspacioLimpio
+namespace Freeblock
 {
     // Se ejecuta con probar.bat. Solo toca una carpeta propia dentro de TEMP.
     public static class Pruebas
@@ -31,7 +31,7 @@ namespace EspacioLimpio
         [STAThread]
         public static int Main()
         {
-            string dir = Path.Combine(Path.GetTempPath(), "EspacioLimpio.pruebas." + Guid.NewGuid().ToString("N"));
+            string dir = Path.Combine(Path.GetTempPath(), "Freeblock.pruebas." + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
             try
             {

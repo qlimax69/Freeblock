@@ -6,7 +6,7 @@ using System.Windows;
 using System.Windows.Markup;
 using System.Windows.Media;
 
-namespace EspacioLimpio
+namespace Freeblock
 {
     public class Palette
     {

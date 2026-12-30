@@ -7,16 +7,16 @@ using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
 
-namespace EspacioLimpio
+namespace Freeblock
 {
     // Instalación por usuario: no pide permisos de administrador y aparece en Aplicaciones instaladas.
     public static class Installer
     {
-        private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\EspacioLimpio";
-        private static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\EspacioLimpio");
-        private static readonly string Exe = Path.Combine(Dir, "EspacioLimpio.exe");
-        private static readonly string StartLink = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "EspacioLimpio.lnk");
-        private static readonly string DesktopLink = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "EspacioLimpio.lnk");
+        private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Freeblock";
+        private static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Freeblock");
+        private static readonly string Exe = Path.Combine(Dir, "Freeblock.exe");
+        private static readonly string StartLink = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Freeblock.lnk");
+        private static readonly string DesktopLink = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Freeblock.lnk");
 
         public static void Run(bool silent)
         {
@@ -29,14 +29,14 @@ namespace EspacioLimpio
             var button = new Button { Content = File.Exists(Exe) ? "Actualizar" : "Instalar", Style = (Style)app.Resources["BtnAcento"], FontSize = 16, Padding = new Thickness(30, 11, 30, 11), HorizontalAlignment = HorizontalAlignment.Left, IsDefault = true };
             var note = new TextBlock { Style = (Style)app.Resources["TextoTenue"], Margin = new Thickness(0, 14, 0, 0) };
             var panel = new StackPanel { Margin = new Thickness(36, 30, 36, 30) };
-            panel.Children.Add(new TextBlock { Text = "EspacioLimpio", Style = (Style)app.Resources["Titulo"], FontSize = 34 });
+            panel.Children.Add(new TextBlock { Text = "Freeblock", Style = (Style)app.Resources["Titulo"], FontSize = 34 });
             panel.Children.Add(new TextBlock { Text = "Tus juegos y el espacio de tu disco en un solo sitio. Se instala solo para tu usuario, sin permisos de administrador.", Style = (Style)app.Resources["TextoTenue"], FontSize = 14, Margin = new Thickness(0, 6, 0, 28) });
             panel.Children.Add(desktop);
             panel.Children.Add(startup);
             panel.Children.Add(button);
             panel.Children.Add(note);
 
-            var window = new Window { Title = "Instalar EspacioLimpio", Content = panel, Width = 500, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.CanMinimize, WindowStartupLocation = WindowStartupLocation.CenterScreen };
+            var window = new Window { Title = "Instalar Freeblock", Content = panel, Width = 500, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.CanMinimize, WindowStartupLocation = WindowStartupLocation.CenterScreen };
             window.SetResourceReference(Control.BackgroundProperty, "Fondo");
             button.Click += (s, e) =>
             {
@@ -63,9 +63,9 @@ namespace EspacioLimpio
 
             using (var k = Registry.CurrentUser.CreateSubKey(UninstallKey))
             {
-                k.SetValue("DisplayName", "EspacioLimpio");
+                k.SetValue("DisplayName", "Freeblock");
                 k.SetValue("DisplayVersion", Assembly.GetExecutingAssembly().GetName().Version.ToString(3));
-                k.SetValue("Publisher", "EspacioLimpio");
+                k.SetValue("Publisher", "Freeblock");
                 k.SetValue("DisplayIcon", Exe);
                 k.SetValue("InstallLocation", Dir);
                 k.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd"));
@@ -108,10 +108,14 @@ namespace EspacioLimpio
         {
             if (!silent)
             {
-                if (MessageBox.Show("¿Desinstalar EspacioLimpio de este PC?", "EspacioLimpio", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+                if (MessageBox.Show("¿Desinstalar Freeblock de este PC?", "Freeblock", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
                 if (Directory.Exists(AppSettings.Folder) &&
-                    MessageBox.Show("¿Borrar también tus favoritos, juegos añadidos y horas registradas?", "EspacioLimpio", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
+                    MessageBox.Show("¿Borrar también tus favoritos, juegos añadidos y horas registradas?", "Freeblock", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
+                {
                     Directory.Delete(AppSettings.Folder, true);
+                    // Si no, al reinstalar volverían los ajustes del nombre anterior.
+                    if (Directory.Exists(AppSettings.OldFolder)) Directory.Delete(AppSettings.OldFolder, true);
+                }
             }
             CloseRunning();
             File.Delete(StartLink);

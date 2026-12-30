@@ -5,7 +5,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 
-namespace EspacioLimpio
+namespace Freeblock
 {
     // Un bloque del mapa del disco: un juego, un programa, una categoría de archivos, lo no identificado o lo libre.
     public class DiskBlock

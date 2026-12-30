@@ -10,7 +10,7 @@ using System.Web.Script.Serialization;
 using System.Xml.Linq;
 using Microsoft.Win32;
 
-namespace EspacioLimpio
+namespace Freeblock
 {
     public static class ScannerEngine
     {

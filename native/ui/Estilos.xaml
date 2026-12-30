@@ -1,6 +1,6 @@
 ﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:l="clr-namespace:EspacioLimpio;assembly=EspacioLimpio">
+                    xmlns:l="clr-namespace:Freeblock;assembly=Freeblock">
   <!-- Los colores (Fondo, Panel, Elevado, Borde, Tinta, Tenue, Acento...) y la forma (Radio, TamTitulo...) los pone Theme.cs -->
   <BooleanToVisibilityConverter x:Key="Ver"/>
 
