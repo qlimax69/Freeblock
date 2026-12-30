@@ -69,8 +69,9 @@ fn number(name: &str, value: u32) -> io::Result<()> {
     startup::write(false, KEY, name, REG_DWORD, Some(&value.to_le_bytes()))
 }
 
-fn copy(desktop: bool, autostart: bool) -> Result<PathBuf, Box<dyn std::error::Error>> {
-    let p = places()?;
+const TASKS: [&str; 3] = ["Copiando la aplicación", "Creando los accesos directos", "Registrando en Windows"];
+
+fn copy_app(p: &Places) -> io::Result<()> {
     let source = std::env::current_exe()?;
     close_running();
     fs::create_dir_all(&p.dir)?;
@@ -79,14 +80,22 @@ fn copy(desktop: bool, autostart: bool) -> Result<PathBuf, Box<dyn std::error::E
     while let Err(e) = fs::copy(&source, &p.exe) {
         tries += 1;
         if tries == 20 {
-            return Err(e.into());
+            return Err(e);
         }
         thread::sleep(Duration::from_millis(250));
     }
+    Ok(())
+}
+
+fn shortcuts(p: &Places, desktop: bool) -> windows::core::Result<()> {
     link(&p.links[0], &p.exe, &p.dir)?;
     if desktop {
         link(&p.links[1], &p.exe, &p.dir)?;
     }
+    Ok(())
+}
+
+fn register(p: &Places, autostart: bool) -> io::Result<()> {
     startup::set_starts_with_windows(&p.exe, autostart)?;
 
     let exe = p.exe.display().to_string();
@@ -99,38 +108,70 @@ fn copy(desktop: bool, autostart: bool) -> Result<PathBuf, Box<dyn std::error::E
     text("QuietUninstallString", &format!("\"{exe}\" --desinstalar --silencioso"))?;
     number("EstimatedSize", (fs::metadata(&p.exe)?.len() / 1024) as u32)?;
     number("NoModify", 1)?;
-    number("NoRepair", 1)?;
-    Ok(p.exe)
+    number("NoRepair", 1)
 }
 
 /// En silencio no crea acceso en el escritorio y deja el arranque con Windows como estuviera.
 pub fn install(silent: bool) {
+    let Ok(p) = places() else {
+        if !silent {
+            notice(TITLE, "No se pudo instalar: no encuentro las carpetas del usuario.");
+        }
+        std::process::exit(1)
+    };
+    let update = p.exe.exists();
     let mut desktop = false;
     let mut autostart = startup::starts_with_windows();
     if !silent {
+        let message = format!(
+            "{} Freeblock\n\nTus juegos y el espacio de tu disco en un solo sitio.\nSe {} en {}\nSolo para tu usuario, sin permisos de administrador.",
+            if update { "Actualizar" } else { "Instalar" },
+            if update { "actualizará" } else { "instalará" },
+            p.dir.display(),
+        );
         let window = Dialog {
             title: TITLE,
-            message: "Instalar Freeblock en tu usuario\n\nTus juegos y el espacio de tu disco en un solo sitio. No pide permisos de administrador.",
-            yes: "Instalar",
+            message: &message,
+            yes: if update { "Actualizar" } else { "Instalar" },
             no: Some("Cancelar"),
             checks: &[("Crear un acceso directo en el escritorio", true), ("Iniciar con Windows, en la bandeja", autostart)],
             danger: false,
         };
-        let Some(chosen) = dialog::open(HWND::default(), &window) else { return };
+        let Some(chosen) = dialog::wizard(&window, 1) else { return };
         (desktop, autostart) = (chosen[0], chosen[1]);
     }
-    match copy(desktop, autostart) {
-        Ok(exe) if !silent => {
-            if let Err(e) = Command::new(exe).spawn() {
-                notice(TITLE, &format!("Instalado, pero no se pudo abrir: {e}"));
-            }
+
+    let mut task = |i| match i {
+        0 => copy_app(&p).map_err(|e| e.to_string()),
+        1 => shortcuts(&p, desktop).map_err(|e| e.to_string()),
+        _ => register(&p, autostart).map_err(|e| e.to_string()),
+    };
+    let result = if silent {
+        (0..TASKS.len()).try_for_each(&mut task)
+    } else {
+        let window = Dialog { title: TITLE, message: "Instalando Freeblock…", yes: "", no: None, checks: &[], danger: false };
+        dialog::progress(&window, &TASKS, &mut task)
+    };
+    if let Err(e) = result {
+        if !silent {
+            notice(TITLE, &format!("No se pudo instalar\n\n{e}"));
         }
-        Ok(_) => {}
-        Err(e) => {
-            if !silent {
-                notice(TITLE, &format!("No se pudo instalar: {e}"));
-            }
-            std::process::exit(1);
+        std::process::exit(1);
+    }
+    if silent {
+        return;
+    }
+
+    let message = format!(
+        "Freeblock está {}\n\nLo tienes en el menú Inicio{}.{}\nPara quitarlo: Configuración > Aplicaciones.",
+        if update { "actualizado" } else { "instalado" },
+        if desktop { " y en el escritorio" } else { "" },
+        if autostart { " Se iniciará con Windows." } else { "" },
+    );
+    let window = Dialog { title: TITLE, message: &message, yes: "Finalizar", no: None, checks: &[("Abrir Freeblock ahora", true)], danger: false };
+    if dialog::wizard(&window, 3).is_some_and(|c| c[0]) {
+        if let Err(e) = Command::new(&p.exe).spawn() {
+            notice(TITLE, &format!("Instalado, pero no se pudo abrir: {e}"));
         }
     }
 }

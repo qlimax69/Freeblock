@@ -2,6 +2,8 @@
 use crate::theme::{self, Palette, PALETTES};
 use crate::{library, shell};
 use std::cell::RefCell;
+use std::thread;
+use std::time::{Duration, Instant};
 use windows::core::{w, Interface, Result, HSTRING, PCWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Direct2D::Common::*;
@@ -23,6 +25,9 @@ const BAR: f32 = 44.0;
 const CHECK_H: f32 = 34.0;
 const BUTTON_H: f32 = 34.0;
 const FOOT: f32 = 70.0;
+const STEPS: [&str; 3] = ["Opciones", "Instalando", "Listo"];
+const STEPS_H: f32 = 36.0;
+const TASK_H: f32 = 28.0;
 
 pub struct Dialog<'a> {
     pub title: &'a str,
@@ -63,6 +68,12 @@ fn inside(r: D2D_RECT_F, x: f32, y: f32) -> bool {
 
 struct State {
     theme: &'static Palette,
+    /// Paso del instalador, de 1 a 3; 0 en un diálogo suelto.
+    page: usize,
+    /// En la pantalla de progreso no hay botones: solo la lista de lo que se va haciendo.
+    tasks: Vec<IDWriteTextLayout>,
+    done: usize,
+    tasks_y: f32,
     title: String,
     heading: Option<IDWriteTextLayout>,
     body: IDWriteTextLayout,
@@ -83,7 +94,7 @@ struct State {
 }
 
 impl State {
-    fn new(d: &Dialog) -> Result<State> {
+    fn new(d: &Dialog, page: usize, tasks: &[&str]) -> Result<State> {
         unsafe {
             let write: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
             let format = |size: f32, weight| {
@@ -100,7 +111,7 @@ impl State {
             };
 
             let (head, text) = parts(d.message);
-            let mut y = BAR + 8.0;
+            let mut y = BAR + 8.0 + if page > 0 { STEPS_H } else { 0.0 };
             let heading = if head.is_empty() {
                 None
             } else {
@@ -111,6 +122,12 @@ impl State {
             let body_y = y;
             let (body, m) = layout(text, &small)?;
             y += m.height + 18.0;
+
+            let tasks_y = y;
+            let tasks = tasks.iter().map(|t| Ok(layout(t, &small)?.0)).collect::<Result<Vec<_>>>()?;
+            if !tasks.is_empty() {
+                y += tasks.len() as f32 * TASK_H + 40.0;
+            }
 
             let mut items = Vec::new();
             let mut labels = Vec::new();
@@ -126,7 +143,7 @@ impl State {
             let row = y + (FOOT - BUTTON_H) / 2.0;
             let mut buttons = Vec::new();
             // De derecha a izquierda: cancelar queda en el borde.
-            for label in d.no.iter().chain([&d.yes]) {
+            for label in d.no.iter().chain([&d.yes]).filter(|_| tasks.is_empty()) {
                 let (l, m) = layout(label, &small)?;
                 let w = (m.width + 40.0).max(108.0);
                 l.SetMaxWidth(w)?;
@@ -144,6 +161,9 @@ impl State {
 
             Ok(State {
                 theme: &PALETTES[theme::index(&library::palette())],
+                page,
+                done: 0,
+                tasks_y,
                 title: d.title.to_string(),
                 heading,
                 body,
@@ -152,7 +172,8 @@ impl State {
                 items,
                 checks: d.checks.iter().map(|c| c.1).collect(),
                 body_y,
-                height: y + FOOT,
+                height: y + if tasks.is_empty() { FOOT } else { 0.0 },
+                tasks,
                 hover: None,
                 pressed: None,
                 answer: None,
@@ -231,6 +252,7 @@ impl State {
             let small: IDWriteTextFormat = self.body.cast()?;
             let title: Vec<u16> = self.title.encode_utf16().collect();
             target.DrawText(&title, &small, &rect(PAD + 28.0, 12.0, WIDTH - PAD - BAR - 28.0, 20.0), &dim, D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
+            let working = !self.tasks.is_empty();
             let close = State::close_button();
             let over_close = self.hover == Some(self.items.len());
             if over_close {
@@ -238,15 +260,51 @@ impl State {
             }
             let (cx, cy) = ((close.left + close.right) / 2.0, (close.top + close.bottom) / 2.0);
             let cross = if over_close { &ink } else { &dim };
-            line(cx - 5.0, cy - 5.0, cx + 5.0, cy + 5.0, cross, 1.2);
-            line(cx - 5.0, cy + 5.0, cx + 5.0, cy - 5.0, cross, 1.2);
+            if !working {
+                line(cx - 5.0, cy - 5.0, cx + 5.0, cy + 5.0, cross, 1.2);
+                line(cx - 5.0, cy + 5.0, cx + 5.0, cy - 5.0, cross, 1.2);
+            }
 
+            let mut top = BAR + 8.0;
+            if self.page > 0 {
+                let w = (WIDTH - 2.0 * PAD - 16.0) / 3.0;
+                for (i, name) in STEPS.iter().enumerate() {
+                    let x = PAD + i as f32 * (w + 8.0);
+                    let reached = i < self.page;
+                    target.FillRoundedRectangle(&round(rect(x, top, w, 4.0), 2.0), if reached { &accent } else { &fill });
+                    let label: Vec<u16> = format!("{}. {name}", i + 1).encode_utf16().collect();
+                    target.DrawText(&label, &small, &rect(x, top + 8.0, w, 20.0), if reached { &ink } else { &dim },
+                        D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
+                }
+                top += STEPS_H;
+            }
             if let Some(heading) = &self.heading {
-                text(heading, PAD, BAR + 8.0, &ink);
+                text(heading, PAD, top, &ink);
             }
             text(&self.body, PAD, self.body_y, if self.heading.is_some() { &dim } else { &ink });
 
-            target.FillRectangle(&rect(0.0, self.height - FOOT, WIDTH, FOOT), &fill);
+            if working {
+                for (i, label) in self.tasks.iter().enumerate() {
+                    let y = self.tasks_y + i as f32 * TASK_H;
+                    let tick = rect(PAD, y + 3.0, 16.0, 16.0);
+                    if i < self.done {
+                        target.FillRoundedRectangle(&round(tick, 8.0), &accent);
+                        line(tick.left + 4.0, tick.top + 8.0, tick.left + 7.0, tick.top + 11.0, &base, 2.0);
+                        line(tick.left + 7.0, tick.top + 11.0, tick.left + 12.0, tick.top + 5.0, &base, 2.0);
+                    } else {
+                        target.DrawRoundedRectangle(&round(tick, 8.0), if i == self.done { &accent } else { &dim }, 1.5, None);
+                    }
+                    text(label, PAD + 28.0, y + 1.0, if i <= self.done { &ink } else { &dim });
+                }
+                let y = self.tasks_y + self.tasks.len() as f32 * TASK_H + 10.0;
+                target.FillRoundedRectangle(&round(rect(PAD, y, WIDTH - 2.0 * PAD, 6.0), 3.0), &fill);
+                let part = (WIDTH - 2.0 * PAD) * self.done as f32 / self.tasks.len() as f32;
+                if part > 0.0 {
+                    target.FillRoundedRectangle(&round(rect(PAD, y, part, 6.0), 3.0), &accent);
+                }
+            } else {
+                target.FillRectangle(&rect(0.0, self.height - FOOT, WIDTH, FOOT), &fill);
+            }
             for (i, (&r, label)) in self.items.iter().zip(&self.labels).enumerate() {
                 let hover = self.hover == Some(i);
                 let ring = if i < self.checks.len() {
@@ -298,6 +356,10 @@ impl State {
             let (x, y) = point();
             items.iter().position(|&r| inside(r, x, y)).or(inside(State::close_button(), x, y).then_some(items.len()))
         };
+        // Mientras instala no se puede pulsar ni cerrar nada.
+        if !self.tasks.is_empty() && matches!(msg, WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP | WM_KEYDOWN | WM_CLOSE) {
+            return Some(LRESULT(0));
+        }
         match msg {
             WM_PAINT => {
                 let _ = self.paint(hwnd);
@@ -373,11 +435,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
 /// Muestra el diálogo y espera la respuesta. `Some` con las casillas si se acepta.
 /// Si no se puede crear cuenta como cancelado: nunca se borra nada sin preguntar.
 pub fn open(owner: HWND, dialog: &Dialog) -> Option<Vec<bool>> {
-    unsafe { run(owner, dialog) }.ok().flatten()
+    unsafe { run(owner, dialog, 0) }.ok().flatten()
 }
 
-unsafe fn run(owner: HWND, dialog: &Dialog) -> Result<Option<Vec<bool>>> {
-    let state = RefCell::new(State::new(dialog)?);
+unsafe fn create(owner: HWND, dialog: &Dialog, state: &RefCell<State>) -> Result<HWND> {
     let instance = GetModuleHandleW(None)?;
     let class = WNDCLASSW {
         style: CS_DROPSHADOW,
@@ -405,9 +466,73 @@ unsafe fn run(owner: HWND, dialog: &Dialog) -> Result<Option<Vec<bool>>> {
     let (width, height) = ((WIDTH * scale) as i32, (state.borrow().height * scale) as i32);
     let corners = DWMWCP_ROUND;
     let _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corners as *const _ as *const _, std::mem::size_of_val(&corners) as u32);
-    SetWindowLongPtrW(hwnd, GWLP_USERDATA, &state as *const _ as isize);
+    SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as *const _ as isize);
     SetWindowPos(hwnd, None, (around.left + around.right - width) / 2, (around.top + around.bottom - height) / 2,
         width, height, SWP_NOZORDER)?;
+    Ok(hwnd)
+}
+
+unsafe fn destroy(hwnd: HWND) {
+    if IsWindow(hwnd).as_bool() {
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+        let _ = DestroyWindow(hwnd);
+    }
+}
+
+/// Atiende la ventana durante `time`, para que se vea cada avance.
+unsafe fn pump(time: Duration) {
+    let until = Instant::now() + time;
+    let mut msg = MSG::default();
+    while Instant::now() < until {
+        while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+            DispatchMessageW(&msg);
+        }
+        thread::sleep(Duration::from_millis(15));
+    }
+}
+
+/// Una pantalla del instalador, con su indicador de paso.
+pub fn wizard(dialog: &Dialog, page: usize) -> Option<Vec<bool>> {
+    unsafe { run(HWND::default(), dialog, page) }.ok().flatten()
+}
+
+/// Hace las tareas una a una enseñando el avance. Si la ventana no se puede crear, las hace igual.
+pub fn progress(dialog: &Dialog, tasks: &[&str], work: &mut dyn FnMut(usize) -> std::result::Result<(), String>) -> std::result::Result<(), String> {
+    unsafe {
+        let state = State::new(dialog, 2, tasks).ok().map(RefCell::new);
+        let hwnd = state.as_ref().and_then(|s| create(HWND::default(), dialog, s).ok());
+        if let Some(hwnd) = hwnd {
+            let _ = ShowWindow(hwnd, SW_SHOW);
+            let _ = SetForegroundWindow(hwnd);
+        }
+        let mut result = Ok(());
+        for i in 0..tasks.len() {
+            // Copiar tarda milisegundos: sin esta pausa la pantalla solo parpadearía.
+            if hwnd.is_some() {
+                pump(Duration::from_millis(500));
+            }
+            result = work(i);
+            if result.is_err() {
+                break;
+            }
+            if let (Some(state), Some(hwnd)) = (&state, hwnd) {
+                state.borrow_mut().done = i + 1;
+                let _ = InvalidateRect(hwnd, None, false);
+            }
+        }
+        if let Some(hwnd) = hwnd {
+            if result.is_ok() {
+                pump(Duration::from_millis(600));
+            }
+            destroy(hwnd);
+        }
+        result
+    }
+}
+
+unsafe fn run(owner: HWND, dialog: &Dialog, page: usize) -> Result<Option<Vec<bool>>> {
+    let state = RefCell::new(State::new(dialog, page, &[])?);
+    let hwnd = create(owner, dialog, &state)?;
 
     let disabled = !owner.is_invalid() && !EnableWindow(owner, false).as_bool();
     let _ = ShowWindow(hwnd, SW_SHOW);
@@ -428,10 +553,7 @@ unsafe fn run(owner: HWND, dialog: &Dialog) -> Result<Option<Vec<bool>>> {
     if disabled {
         let _ = EnableWindow(owner, true);
     }
-    if IsWindow(hwnd).as_bool() {
-        SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
-        let _ = DestroyWindow(hwnd);
-    }
+    destroy(hwnd);
     let state = state.into_inner();
     Ok((state.answer == Some(true)).then_some(state.checks))
 }
@@ -450,16 +572,29 @@ mod tests {
     #[test]
     fn lo_que_borra_empieza_en_cancelar() {
         let mut d = Dialog { title: "t", message: "m", yes: "Borrar", no: Some("Cancelar"), checks: &[], danger: true };
-        let mut state = State::new(&d).unwrap();
+        let mut state = State::new(&d, 0, &[]).unwrap();
         assert_eq!(state.focus, 1);
         state.activate(state.focus);
         assert_eq!(state.answer, Some(false));
         d.checks = &[("c", false)];
         d.danger = false;
-        let mut state = State::new(&d).unwrap();
+        let mut state = State::new(&d, 0, &[]).unwrap();
         assert_eq!(state.focus, 1);
         state.activate(0);
         state.activate(state.focus);
         assert_eq!((state.checks, state.answer), (vec![true], Some(true)));
+    }
+
+    /// Enseña las pantallas de progreso y final sin instalar nada: `cargo test vista_previa -- --ignored`.
+    #[test]
+    #[ignore]
+    fn vista_previa() {
+        let d = Dialog { title: "Instalar Freeblock", message: "Instalando Freeblock…", yes: "", no: None, checks: &[], danger: false };
+        progress(&d, &["Uno", "Dos", "Tres"], &mut |_| {
+            thread::sleep(Duration::from_millis(1200));
+            Ok(())
+        })
+        .unwrap();
+        wizard(&Dialog { message: "Freeblock está instalado\n\nYa puedes usarlo.", yes: "Finalizar", checks: &[("Abrir Freeblock ahora", true)], ..d }, 3);
     }
 }

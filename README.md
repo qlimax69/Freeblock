@@ -1,0 +1,142 @@
+# Freeblock
+
+Tus juegos y el espacio de tu disco, en una sola aplicación para Windows 10 y 11.
+
+Freeblock reúne los juegos instalados en tu PC, vengan de la tienda que vengan, para abrirlos desde un mismo sitio. También te enseña qué ocupa el disco y te ayuda a liberar espacio. Es una aplicación nativa escrita en Rust, ligera y sin navegador incrustado.
+
+## Qué hace
+
+### Juegos
+- Encuentra los juegos de Steam, Epic Games, Xbox / Game Pass, GOG, Ubisoft, EA App, Battle.net y Riot.
+- Los muestra como carátulas o como tabla, con tamaño, plataforma y horas jugadas.
+- Permite marcar favoritos y añadir a mano cualquier juego eligiendo su `.exe`.
+- Cuenta las horas de juego mientras Freeblock está abierto, aunque sea en la bandeja.
+
+### Espacio en disco
+- **Programas:** lista lo instalado, ordenado por tamaño, fecha o nombre, y abre su desinstalador.
+- **Limpieza:** archivos temporales, caché de navegadores, caché de sombreadores, informes de errores y Papelera.
+- **Archivos:** busca los archivos más pesados (desde 50 MB, 100 MB, 500 MB o 1 GB) y las carpetas de más de 200 MB.
+- **Duplicados:** compara el contenido de los archivos para encontrar copias idénticas.
+- **Mapa:** dibuja el disco a escala, donde cada bloque ocupa lo que pesa.
+
+### Arranque
+Activa o desactiva los programas que se inician con Windows, sin borrar nada.
+
+## Qué borra y qué no
+
+| Acción | Qué pasa |
+| --- | --- |
+| Limpiar temporales | Borra definitivamente lo de tu carpeta TEMP con más de 24 horas. |
+| Limpiar cachés e informes | Borra definitivamente. Las contraseñas, el historial y las sesiones del navegador se conservan. |
+| Vaciar la Papelera | Definitivo. |
+| Borrar archivos o duplicados | Van a la Papelera, así que puedes restaurarlos. |
+| Quitar un juego añadido a mano | Solo se quita de la lista; el juego sigue en tu PC. |
+| Desinstalar un programa | Abre el desinstalador del propio programa. |
+
+Antes de cualquiera de estas acciones, Freeblock te pide confirmación.
+
+## Instalación
+
+El instalador no está en el repositorio: hay que [compilarlo](#compilar) una vez.
+
+1. Ejecuta `rust\Freeblock-Setup.exe`.
+2. **Opciones:** elige si quieres un acceso directo en el escritorio y que arranque con Windows, y pulsa **Instalar** (o **Actualizar**, si ya lo tenías).
+3. **Instalando:** verás cada paso según se completa.
+4. **Listo:** la pantalla final confirma la instalación. Deja marcado «Abrir Freeblock ahora» y pulsa **Finalizar**.
+
+Se instala solo para tu usuario, en `%LOCALAPPDATA%\Programs\Freeblock`, y **no pide permisos de administrador**.
+
+Para quitarlo, ve a **Configuración > Aplicaciones > Freeblock**. Tus favoritos, juegos añadidos y horas se conservan.
+
+> El ejecutable no está firmado digitalmente. Si tienes activado Smart App Control, Windows puede bloquearlo.
+
+## Las cuatro interfaces
+
+Se cambian con los botones de abajo a la derecha o con el teclado.
+
+| Atajo | Interfaz | Para qué |
+| --- | --- | --- |
+| `Ctrl+1` | **Panel** | Pestañas y listas, para ordenar el PC. |
+| `Ctrl+2` | **Consola** | Tus juegos en grande, se maneja con las flechas e Intro. |
+| `Ctrl+3` | **Mapa** | El disco dibujado a escala. |
+| `Ctrl+4` | **Mini** | Una ventana pequeña para buscar y abrir. |
+
+En **Ajustes** puedes elegir entre cinco temas de color, incluido uno de alto contraste.
+
+## Atajos de teclado
+
+| Atajo | Qué hace |
+| --- | --- |
+| `Ctrl+Alt+J` | Muestra u oculta Freeblock desde cualquier programa. |
+| Escribir | Filtra la lista. `Esc` borra el filtro. |
+| `Intro` | Juega, abre o activa lo seleccionado. |
+| `Ctrl+Tab` | Pasa a la siguiente pestaña. |
+| `Ctrl+D` o clic derecho | Marca un juego como favorito. |
+| `Insertar` | Añade un juego a mano. |
+| `F2` | En Juegos, cambia entre carátulas y tabla. En Programas, cambia el orden. |
+| `F5` | Actualiza, o analiza el disco en Archivos y Duplicados. |
+| `Espacio` | Marca un archivo. |
+| `Supr` | Manda lo marcado a la Papelera, desinstala un programa o quita un juego añadido a mano. |
+| `Ctrl+O` | Abre la carpeta de un programa o archivo. |
+
+El icono de la bandeja ofrece además los últimos juegos a los que has jugado.
+
+## Tus datos
+
+Los ajustes, favoritos, horas y juegos añadidos se guardan en `%APPDATA%\Freeblock\ajustes.json`, en tu PC. Freeblock no envía nada por internet.
+
+## Compilar
+
+Necesitas [Rust](https://rustup.rs) con la herramienta GNU:
+
+```powershell
+rustup default stable-x86_64-pc-windows-gnu
+```
+
+Después, desde la raíz del proyecto:
+
+```powershell
+rust\compilar.bat
+```
+
+Genera `rust\Freeblock-Setup.exe`. El mismo programa hace de instalador cuando su nombre contiene `Setup`; con cualquier otro nombre, arranca la aplicación.
+
+Para pasar las pruebas:
+
+```powershell
+cd rust
+cargo test --release
+```
+
+El icono ya viene compilado en `rust\icono.o`. Solo si cambias `app.ico` hace falta `windres` (incluido en MinGW-w64):
+
+```powershell
+cd rust
+windres icono.rc -O coff -o icono.o
+```
+
+## Estructura del código
+
+Todo está en `rust\src\`. La ventana se dibuja con Direct2D y DirectWrite, sobre la API de Windows.
+
+| Archivo | Contenido |
+| --- | --- |
+| `main.rs` | Ventana, dibujo y acciones |
+| `interfaces.rs` | Consola, Mapa y Mini |
+| `dialog.rs` | Avisos, confirmaciones e instalador |
+| `games.rs` | Detección de juegos y programas |
+| `library.rs` | Ajustes, favoritos y horas |
+| `manual.rs` | Juegos añadidos a mano |
+| `system.rs` | Limpieza |
+| `scan.rs` | Archivos pesados y duplicados |
+| `files_view.rs` | Vistas de Archivos y Duplicados |
+| `treemap.rs` | Mapa del disco |
+| `startup.rs` | Programas de arranque |
+| `shell.rs` | Icono de la bandeja y atajo global |
+| `install.rs` | Instalar y desinstalar |
+| `theme.rs` | Temas de color |
+
+## Limitaciones conocidas
+
+- La ventana principal no es compatible con lectores de pantalla.
+- La búsqueda de archivos pesados muestra como máximo 2000.
