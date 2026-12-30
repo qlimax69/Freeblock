@@ -1,3 +1,4 @@
 *.exe
 *.zip
 rust/target/
+rust/publicar/

@@ -279,6 +279,12 @@ impl App {
         let click = msg == WM_LBUTTONDOWN;
         let double = msg == WM_LBUTTONDBLCLK;
         if y >= height {
+            // El aviso de versión nueva ocupa la parte izquierda del pie.
+            if click && x < chip(0, width, height, footer_margin(self.view)).left {
+                if let Update::Available(v) | Update::Failed(v, _) = &self.update {
+                    return Some(Some(Action::Update(v.clone())));
+                }
+            }
             let picked = INTERFACES.iter().enumerate().find(|(i, _)| inside(chip(*i, width, height, footer_margin(self.view)), x, y));
             return Some(match picked {
                 Some((_, &(interface, ..))) if click => self.set_interface(hwnd, interface),
@@ -570,7 +576,21 @@ impl App {
         } else {
             self.disks.iter().map(|d| format!("{} {} libres", d.0, system::bytes_text(d.1))).collect::<Vec<_>>().join("     ")
         };
-        pen.text(&free, &self.body, rect(margin, height + 10.0, chips_x - margin - 10.0, 20.0), &pen.dim);
+        // En Mini no cabe la frase entera.
+        let mini = self.view == View::Mini;
+        let notice = match &self.update {
+            Update::None => None,
+            Update::Available(v) if mini => Some(format!("Actualizar a {v}")),
+            Update::Available(v) => Some(format!("Nueva versión {v} · Actualizar")),
+            Update::Downloading(_) => Some("Descargando…".to_string()),
+            Update::Failed(..) if mini => Some("Falló · Reintentar".to_string()),
+            Update::Failed(_, why) => Some(format!("{why} Clic para reintentar")),
+        };
+        let area = rect(margin, height + 10.0, chips_x - margin - 10.0, 20.0);
+        match &notice {
+            Some(text) => pen.text(text, &self.body, area, &pen.accent),
+            None => pen.text(&free, &self.body, area, &pen.dim),
+        }
         for (i, &(interface, _, label)) in INTERFACES.iter().enumerate() {
             let r = chip(i, width, height, margin);
             let on = interface == self.interface;

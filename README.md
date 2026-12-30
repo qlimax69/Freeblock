@@ -37,9 +37,9 @@ Antes de cualquiera de estas acciones, Freeblock te pide confirmación.
 
 ## Instalación
 
-El instalador no está en el repositorio: hay que [compilarlo](#compilar) una vez.
+Descarga `Freeblock-Setup.exe` de la [última versión](https://github.com/qlimax69/Freeblock/releases/latest), o [compílalo](#compilar). Si prefieres no instalar nada, `Freeblock-Portable.exe` se abre con doble clic.
 
-1. Ejecuta `rust\Freeblock-Setup.exe`.
+1. Ejecuta `Freeblock-Setup.exe`.
 2. **Opciones:** elige si quieres un acceso directo en el escritorio y que arranque con Windows, y pulsa **Instalar** (o **Actualizar**, si ya lo tenías).
 3. **Instalando:** verás cada paso según se completa.
 4. **Listo:** la pantalla final confirma la instalación. Deja marcado «Abrir Freeblock ahora» y pulsa **Finalizar**.
@@ -83,7 +83,11 @@ El icono de la bandeja ofrece además los últimos juegos a los que has jugado.
 
 ## Tus datos
 
-Los ajustes, favoritos, horas y juegos añadidos se guardan en `%APPDATA%\Freeblock\ajustes.json`, en tu PC. Freeblock no envía nada por internet.
+Los ajustes, favoritos, horas y juegos añadidos se guardan en `%APPDATA%\Freeblock\ajustes.json`, en tu PC. Freeblock no envía tus datos a ningún sitio. Su única conexión es con GitHub, al arrancar y una vez al día, para ver si hay una versión nueva.
+
+## Actualizaciones
+
+Cuando se publica una versión, aparece un aviso abajo a la izquierda. Al pulsarlo y confirmar, Freeblock descarga el instalador, comprueba que está firmado con la clave del proyecto y lo abre. Si la firma no coincide, no se ejecuta nada.
 
 ## Compilar
 
@@ -99,7 +103,7 @@ Después, desde la raíz del proyecto:
 rust\compilar.bat
 ```
 
-Genera `rust\Freeblock-Setup.exe`. El mismo programa hace de instalador cuando su nombre contiene `Setup`; con cualquier otro nombre, arranca la aplicación.
+Genera `rust\Freeblock-Setup.exe` y `rust\Freeblock-Portable.exe`. El mismo programa hace de instalador cuando su nombre contiene `Setup`; con cualquier otro nombre, arranca la aplicación.
 
 Para pasar las pruebas:
 
@@ -114,6 +118,12 @@ El icono ya viene compilado en `rust\icono.o`. Solo si cambias `app.ico` hace fa
 cd rust
 windres icono.rc -O coff -o icono.o
 ```
+
+## Publicar una versión
+
+Sube el número de `version` en `rust\Cargo.toml` y ejecuta `rust\publicar.ps1`: compila, firma y deja los archivos en `rust\publicar\`, con la orden para crear la Release. La clave privada está en `%USERPROFILE%\.freeblock\firma.key`; sin ella no se pueden publicar actualizaciones.
+
+Si haces un fork, crea tu propia clave con `publicar.ps1 -NuevaClave` y cambia `PUBLIC_KEY` y `RELEASES` en `update.rs`.
 
 ## Estructura del código
 
@@ -134,7 +144,12 @@ Todo está en `rust\src\`. La ventana se dibuja con Direct2D y DirectWrite, sobr
 | `startup.rs` | Programas de arranque |
 | `shell.rs` | Icono de la bandeja y atajo global |
 | `install.rs` | Instalar y desinstalar |
+| `update.rs` | Actualizaciones firmadas |
 | `theme.rs` | Temas de color |
+
+## Licencia
+
+[MIT](LICENSE): úsalo, cámbialo y compártelo como quieras, conservando el aviso de licencia.
 
 ## Limitaciones conocidas
 

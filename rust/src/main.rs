@@ -12,6 +12,7 @@ mod shell;
 mod startup;
 mod system;
 mod theme;
+mod update;
 
 use games::{Game, Program};
 use interfaces::{Ui, Pen, FOOTER, MINI_ROW, MINI_TOP, TAB_GAP};
@@ -143,10 +144,23 @@ enum Action {
     Resize { from: Ui },
     AddGame,
     RemoveGame { name: String, exe: String },
+    Update(String),
+}
+
+/// Lo que el pie cuenta sobre las actualizaciones.
+#[derive(Default)]
+enum Update {
+    #[default]
+    None,
+    Available(String),
+    Downloading(String),
+    Failed(String, &'static str),
 }
 
 /// Resultado de un trabajo en segundo plano.
 enum Done {
+    Checked(Option<String>),
+    Installed(std::result::Result<(), &'static str>),
     Measured(Vec<system::Target>),
     Cleaned(Option<u64>),
     Scanned { files: Vec<scan::File>, folders: Vec<scan::Folder>, stopped: bool },
@@ -198,6 +212,9 @@ struct App {
     normal: (i32, i32),
     /// Juegos como tabla en vez de carátulas.
     list: bool,
+    update: Update,
+    /// Minutos desde que se miró si hay versión nueva.
+    unchecked: u32,
 }
 
 impl App {
@@ -247,6 +264,8 @@ impl App {
                 disks: Vec::new(),
                 normal: (1280, 800),
                 list: !library::cover_view(),
+                update: Update::None,
+                unchecked: 0,
                 title: format(20.0, DWRITE_FONT_WEIGHT_SEMI_BOLD)?,
                 body: format(14.0, DWRITE_FONT_WEIGHT_NORMAL)?,
                 center,
@@ -406,6 +425,16 @@ impl App {
         });
     }
 
+    fn check_update(&mut self, hwnd: HWND) {
+        self.unchecked = 0;
+        self.background(hwnd, || Done::Checked(update::check()));
+    }
+
+    fn download_update(&mut self, hwnd: HWND, version: String) {
+        self.update = Update::Downloading(version.clone());
+        self.background(hwnd, move || Done::Installed(update::install(&version)));
+    }
+
     fn measure(&mut self, hwnd: HWND) {
         let list = self.targets.clone();
         self.busy = true;
@@ -468,6 +497,21 @@ impl App {
     fn finish(&mut self, hwnd: HWND) {
         while let Ok(done) = self.done.1.try_recv() {
             match done {
+                Done::Checked(found) => {
+                    // Mientras se descarga no se toca.
+                    if let (Some(version), false) = (found, matches!(self.update, Update::Downloading(_))) {
+                        self.update = Update::Available(version);
+                    }
+                }
+                Done::Installed(result) => {
+                    if let Update::Downloading(version) = std::mem::take(&mut self.update) {
+                        // Si se cancela el instalador, el aviso sigue ahí.
+                        self.update = match result {
+                            Ok(()) => Update::Available(version),
+                            Err(why) => Update::Failed(version, why),
+                        };
+                    }
+                }
                 Done::Measured(list) => {
                     self.targets = list;
                     self.busy = false;
@@ -1133,7 +1177,14 @@ impl App {
                 self.scroll -= ((wparam.0 >> 16) as i16 as f32 / 120.0) * 90.0;
                 self.clamp_scroll(hwnd);
             }
-            WM_TIMER if wparam.0 == 1 => self.track(),
+            WM_TIMER if wparam.0 == 1 => {
+                self.track();
+                // Puede pasar días en la bandeja: se vuelve a mirar una vez al día.
+                self.unchecked += 1;
+                if self.unchecked >= 24 * 60 {
+                    self.check_update(hwnd);
+                }
+            }
             WM_TIMER => {} // solo repintar el progreso
             WM_DONE => self.finish(hwnd),
             WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_RBUTTONUP => {
@@ -1326,6 +1377,11 @@ fn perform(hwnd: HWND, action: Action) {
         },
         Action::Resize { from } => resize(hwnd, from),
         Action::AddGame => add_game(hwnd),
+        Action::Update(version) => {
+            if confirm(hwnd, &format!("¿Actualizar a Freeblock {version}?\n\nSe descargará de GitHub, se comprobará su firma y se abrirá el instalador."), "Actualizar") {
+                with_app(|app| app.download_update(hwnd, version));
+            }
+        }
         Action::RemoveGame { name, exe } => {
             if confirm(hwnd, &format!("¿Quitar {name} de la lista?\n\nLo añadiste a mano, así que solo se quita de aquí. El juego sigue en tu PC."), "Quitar") {
                 match library::remove_manual(&exe) {
@@ -1575,7 +1631,10 @@ fn main() -> Result<()> {
         TASKBAR.store(RegisterWindowMessageW(w!("TaskbarCreated")), Ordering::Relaxed);
         shell::add_tray(hwnd);
         let hotkey = shell::hotkey(hwnd);
-        with_app(|app| app.hotkey = hotkey);
+        with_app(|app| {
+            app.hotkey = hotkey;
+            app.check_update(hwnd);
+        });
         // Al arrancar con Windows se queda en la bandeja, contando las horas.
         if !has("--segundo-plano") {
             let _ = ShowWindow(hwnd, SW_SHOWDEFAULT);
