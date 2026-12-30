@@ -10,10 +10,22 @@ use windows::Win32::UI::Shell::{FileOpenDialog, IFileOpenDialog, SIGDN_FILESYSPA
 
 /// El diálogo de Windows para abrir un .exe. `None` si se cancela.
 pub fn pick_exe(hwnd: HWND) -> Option<PathBuf> {
+    let en = lang::english();
+    pick(hwnd, if en { w!("Programs (*.exe)") } else { w!("Programas (*.exe)") }, w!("*.exe"),
+        if en { w!("Choose the program that starts the game") } else { w!("Elige el programa que inicia el juego") })
+}
+
+pub fn pick_image(hwnd: HWND) -> Option<PathBuf> {
+    let en = lang::english();
+    pick(hwnd, if en { w!("Images") } else { w!("Imágenes") }, w!("*.jpg;*.jpeg;*.png;*.bmp"),
+        if en { w!("Choose a cover (vertical, 600×900)") } else { w!("Elige una carátula (vertical, 600×900)") })
+}
+
+fn pick(hwnd: HWND, name: PCWSTR, spec: PCWSTR, title: PCWSTR) -> Option<PathBuf> {
     unsafe {
         let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
-        dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: if lang::english() { w!("Programs (*.exe)") } else { w!("Programas (*.exe)") }, pszSpec: w!("*.exe") }]).ok()?;
-        dialog.SetTitle(if lang::english() { w!("Choose the program that starts the game") } else { w!("Elige el programa que inicia el juego") }).ok()?;
+        dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: name, pszSpec: spec }]).ok()?;
+        dialog.SetTitle(title).ok()?;
         dialog.Show(hwnd).ok()?;
         let chosen = dialog.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
         let path = chosen.to_string().ok().map(PathBuf::from);

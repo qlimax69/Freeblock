@@ -8,8 +8,8 @@ pub const SECTIONS: [(Text, Text); 12] = [
         "It gathers the games installed on your PC, whatever store they come from, and shows what takes up your disk so you can free space.",
     ]),
     (["Juegos", "Games"], [
-        "Tus juegos como carátulas o como lista. Doble clic o Intro: jugar. Clic derecho o Ctrl+D: marcar como favorito. Insertar: añadir un juego a mano eligiendo su .exe. Supr: quitar uno añadido a mano (el juego no se borra). F2: cambiar entre carátulas y lista. Las horas de los juegos que no son de Steam se cuentan mientras Freeblock está abierto, también en la bandeja.",
-        "Your games as covers or as a list. Double click or Enter: play. Right click or Ctrl+D: mark as favourite. Insert: add a game by hand by choosing its .exe. Del: remove one you added (the game is not deleted). F2: switch between covers and list. Playtime of non-Steam games is counted while Freeblock is open, also in the tray.",
+        "Tus juegos como carátulas o como lista. Doble clic o Intro: jugar. Clic derecho o Ctrl+D: marcar como favorito. Insertar: añadir un juego a mano eligiendo su .exe. Supr: quitar uno añadido a mano (el juego no se borra). F2: cambiar entre carátulas y lista. A los juegos sin carátula se les busca en la tienda de Steam por su nombre; con Carátula… (Ctrl+I) pones la imagen que quieras. Las horas de los juegos que no son de Steam se cuentan mientras Freeblock está abierto, también en la bandeja.",
+        "Your games as covers or as a list. Double click or Enter: play. Right click or Ctrl+D: mark as favourite. Insert: add a game by hand by choosing its .exe. Del: remove one you added (the game is not deleted). F2: switch between covers and list. Games without a cover are looked up by name in the Steam store; with Cover… (Ctrl+I) you set any image you like. Playtime of non-Steam games is counted while Freeblock is open, also in the tray.",
     ]),
     (["Programas", "Programs"], [
         "Lo que tienes instalado. F2 cambia el orden: tamaño, fecha o nombre. Puedes abrir un programa, ver su carpeta (Ctrl+O) o lanzar su desinstalador (Supr). Freeblock pide confirmación antes.",
@@ -44,8 +44,8 @@ pub const SECTIONS: [(Text, Text); 12] = [
         "Ctrl+Alt+J shows or hides the window from any program. Type to filter and press Esc to clear. Ctrl+Tab switches tabs. F5 refreshes.",
     ]),
     (["Actualizaciones y privacidad", "Updates and privacy"], [
-        "Freeblock no envía tus datos a ningún sitio. Solo se conecta a GitHub para buscar versiones nuevas: al arrancar, una vez al día y cuando lo pides en Ajustes. Antes de instalar una comprueba su firma. Tus ajustes se guardan en %APPDATA%\\Freeblock.",
-        "Freeblock does not send your data anywhere. It only connects to GitHub to look for new versions: on start, once a day and when you ask in Settings. It checks the signature before installing one. Your settings are kept in %APPDATA%\\Freeblock.",
+        "Freeblock se conecta a GitHub para buscar versiones nuevas (al arrancar, una vez al día y cuando lo pides en Ajustes) y a Steam para las carátulas que faltan, enviándole el nombre de esos juegos. No envía nada más. Antes de instalar una comprueba su firma. Tus ajustes se guardan en %APPDATA%\\Freeblock.",
+        "Freeblock connects to GitHub to look for new versions (on start, once a day and when you ask in Settings) and to Steam for missing covers, sending it the names of those games. It sends nothing else. It checks the signature before installing one. Your settings are kept in %APPDATA%\\Freeblock.",
     ]),
     (["Licencia", "License"], [
         "Código abierto con licencia MIT: github.com/qlimax69/Freeblock",

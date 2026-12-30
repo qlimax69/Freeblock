@@ -3,7 +3,11 @@ use crate::lang::{self, tf, Text};
 use crate::update::parse;
 
 /// La más nueva primero. Hay un test que obliga a añadir la de cada versión.
-const CHANGES: [(&str, &[Text]); 2] = [
+const CHANGES: [(&str, &[Text]); 3] = [
+    ("0.5.0", &[
+        ["Los juegos sin carátula la buscan solos en Steam, aunque no sean de Steam.", "Games without a cover now find one on Steam, even if they are not Steam games."],
+        ["Puedes poner tu propia carátula: botón Carátula… o Ctrl+I.", "You can set your own cover: Cover… button or Ctrl+I."],
+    ]),
     ("0.4.0", &[
         ["Al actualizar, esta ventana te cuenta lo que ha cambiado.", "After an update, this window tells you what has changed."],
     ]),

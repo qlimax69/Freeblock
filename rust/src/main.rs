@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 mod changes;
+mod covers;
 mod dialog;
 mod files_view;
 mod games;
@@ -166,6 +167,9 @@ enum Action {
     AddGame,
     RemoveGame { name: String, exe: String },
     Update(String),
+    /// Poner o quitar la carátula del juego con esa clave.
+    PickCover(String),
+    RemoveCover(String),
 }
 
 /// Lo que el pie cuenta sobre las actualizaciones.
@@ -183,6 +187,8 @@ enum Done {
     /// `Err`: no se ha podido preguntar.
     Checked(std::result::Result<Option<String>, ()>),
     Installed(std::result::Result<(), &'static str>),
+    /// Han llegado carátulas nuevas.
+    Covers(bool),
     Measured(Vec<system::Target>),
     Cleaned(Option<u64>),
     Scanned { files: Vec<scan::File>, folders: Vec<scan::Folder>, stopped: bool },
@@ -489,6 +495,25 @@ impl App {
         self.background(hwnd, || Done::Checked(update::check()));
     }
 
+    /// Busca en segundo plano las carátulas que falten.
+    fn fetch_covers(&mut self, hwnd: HWND) {
+        let jobs = covers::missing(&self.games);
+        if !jobs.is_empty() {
+            self.background(hwnd, move || Done::Covers(covers::fetch(jobs)));
+        }
+    }
+
+    /// Elegir o quitar la carátula del juego elegido.
+    fn cover_action(&self, position: usize, remove: bool) -> Option<Action> {
+        let game = &self.games[*self.shown.get(position)?];
+        let key = covers::key(game);
+        if !remove {
+            Some(Action::PickCover(key))
+        } else {
+            covers::has_mine(game).then_some(Action::RemoveCover(key))
+        }
+    }
+
     fn download_update(&mut self, hwnd: HWND, version: String) {
         self.update = Update::Downloading(version.clone());
         self.background(hwnd, move || Done::Installed(update::install(&version)));
@@ -566,6 +591,13 @@ impl App {
                     if let (Ok(Some(version)), false) = (found, matches!(self.update, Update::Downloading(_))) {
                         self.update = Update::Available(version);
                     }
+                }
+                Done::Covers(false) => {}
+                Done::Covers(true) => {
+                    covers::apply(&mut self.games);
+                    self.covers.iter_mut().for_each(|c| *c = None);
+                    self.icons.iter_mut().for_each(|c| *c = None);
+                    self.hero = None;
                 }
                 Done::Installed(result) => {
                     if let Update::Downloading(version) = std::mem::take(&mut self.update) {
@@ -715,6 +747,7 @@ impl App {
         self.games = library::load();
         self.covers = self.games.iter().map(|_| None).collect();
         self.show(hwnd, self.view);
+        self.fetch_covers(hwnd);
     }
 
     fn load_art(&self, target: &ID2D1HwndRenderTarget, i: usize, scale: f32) -> Option<Art> {
@@ -722,7 +755,7 @@ impl App {
     }
 
     fn art_of(&self, target: &ID2D1HwndRenderTarget, game: &Game, scale: f32) -> Option<Art> {
-        if let Some(bitmap) = game.cover.as_ref().and_then(|p| self.load_image(target, p, CARD_W * scale, CARD_H * scale).ok()) {
+        if let Some(bitmap) = game.cover.as_ref().and_then(|p| self.load_cover(target, p, CARD_W * scale, CARD_H * scale).ok()) {
             return Some(Art { bitmap, cover: true });
         }
         let path = game.icon.as_ref()?;
@@ -738,6 +771,23 @@ impl App {
             // Se reduce al tamaño en pantalla antes de guardarla en memoria.
             let scaler = self.wic.CreateBitmapScaler()?;
             scaler.Initialize(&decoder.GetFrame(0)?, w as u32, h as u32, WICBitmapInterpolationModeFant)?;
+            self.to_target(target, &scaler.cast()?)
+        }
+    }
+
+    /// Como `load_image`, pero recorta por el centro en vez de deformar.
+    fn load_cover(&self, target: &ID2D1HwndRenderTarget, path: &std::path::Path, w: f32, h: f32) -> Result<ID2D1Bitmap> {
+        unsafe {
+            let decoder = self.wic.CreateDecoderFromFilename(&HSTRING::from(path.as_os_str()), None, GENERIC_READ, WICDecodeMetadataCacheOnDemand)?;
+            let frame = decoder.GetFrame(0)?;
+            let (mut fw, mut fh) = (0, 0);
+            frame.GetSize(&mut fw, &mut fh)?;
+            let cw = fw.min((fh as f32 * w / h) as u32).max(1);
+            let ch = fh.min((fw as f32 * h / w) as u32).max(1);
+            let clipper = self.wic.CreateBitmapClipper()?;
+            clipper.Initialize(&frame, &WICRect { X: ((fw - cw) / 2) as i32, Y: ((fh - ch) / 2) as i32, Width: cw as i32, Height: ch as i32 })?;
+            let scaler = self.wic.CreateBitmapScaler()?;
+            scaler.Initialize(&clipper, w as u32, h as u32, WICBitmapInterpolationModeFant)?;
             self.to_target(target, &scaler.cast()?)
         }
     }
@@ -852,7 +902,7 @@ impl App {
 
     /// Miniatura para la tabla: la carátula o, si no hay, el icono.
     fn load_thumb(&self, target: &ID2D1HwndRenderTarget, game: &Game, scale: f32) -> Option<Art> {
-        if let Some(bitmap) = game.cover.as_ref().and_then(|p| self.load_image(target, p, 27.0 * scale, 40.0 * scale).ok()) {
+        if let Some(bitmap) = game.cover.as_ref().and_then(|p| self.load_cover(target, p, 27.0 * scale, 40.0 * scale).ok()) {
             return Some(Art { bitmap, cover: true });
         }
         self.art_of(target, game, scale * 32.0 / ICON)
@@ -1207,7 +1257,14 @@ impl App {
             self.paint_footer(&pen, width, height);
             if self.view == View::Games && self.interface != Ui::Console {
                 let toggle = if self.list { t("Ver carátulas", "Cover view") } else { t("Ver en lista", "List view") };
-                for (i, label) in [toggle, t("Añadir juego", "Add game")].iter().enumerate() {
+                let mut labels = vec![toggle, t("Añadir juego", "Add game")];
+                if let Some(&i) = self.shown.get(self.selected) {
+                    labels.push(t("Carátula…", "Cover…"));
+                    if covers::has_mine(&self.games[i]) {
+                        labels.push(t("Quitar carátula", "Remove cover"));
+                    }
+                }
+                for (i, label) in labels.iter().enumerate() {
                     target.DrawRectangle(&tool_button(i), &dim, 1.0, None);
                     text(label, &self.center, tool_button(i), &ink);
                 }
@@ -1308,9 +1365,12 @@ impl App {
                 if y >= 80.0 && y < self.top() && msg != WM_RBUTTONUP {
                     if self.view == View::Games {
                         // Un solo clic: el segundo de un doble clic no deshace el cambio ni reabre el diálogo.
-                        let pressed = (0..2).find(|&i| msg == WM_LBUTTONDOWN && inside(tool_button(i), x, y))?;
+                        let pressed = (0..4).find(|&i| msg == WM_LBUTTONDOWN && inside(tool_button(i), x, y))?;
                         if pressed == 1 {
                             return Some(Action::AddGame);
+                        }
+                        if pressed > 1 {
+                            return self.cover_action(self.selected, pressed == 3);
                         }
                         self.toggle_list(hwnd);
                         unsafe { let _ = InvalidateRect(hwnd, None, false); }
@@ -1420,6 +1480,7 @@ impl App {
                     VK_O if control && self.view == View::Programs => return self.folder(self.selected),
                     VK_DELETE if self.view == View::Programs => return self.uninstall(self.selected),
                     VK_F2 if self.view == View::Games && self.interface != Ui::Console => self.toggle_list(hwnd),
+                    VK_I if control && self.view == View::Games => return self.cover_action(self.selected, false),
                     VK_INSERT if self.view == View::Games => return Some(Action::AddGame),
                     VK_DELETE if self.view == View::Games => return self.remove_game(self.selected),
                     VK_F2 if self.view == View::Programs => {
@@ -1502,6 +1563,18 @@ fn perform(hwnd: HWND, action: Action) {
                 with_app(|app| app.download_update(hwnd, version));
             }
         }
+        Action::PickCover(key) => {
+            let Some(image) = manual::pick_image(hwnd) else { return };
+            match covers::set(&key, &image) {
+                Ok(()) => refresh_cover(hwnd, &key),
+                Err(e) if e.kind() == std::io::ErrorKind::InvalidData => warn(hwnd, t("Ese archivo no es una imagen JPG, PNG o BMP.", "That file is not a JPG, PNG or BMP image.")),
+                Err(e) => warn(hwnd, &tf!("No se pudo guardar la carátula: {e}", "Could not save the cover: {e}")),
+            }
+        }
+        Action::RemoveCover(key) => match covers::remove(&key) {
+            Ok(()) => refresh_cover(hwnd, &key),
+            Err(e) => warn(hwnd, &tf!("No se pudo quitar la carátula: {e}", "Could not remove the cover: {e}")),
+        },
         Action::RemoveGame { name, exe } => {
             if confirm(hwnd, &tf!("¿Quitar {name} de la lista?\n\nLo añadiste a mano, así que solo se quita de aquí. El juego sigue en tu PC.", "Remove {name} from the list?\n\nYou added it by hand, so it is only removed from here. The game stays on your PC."), t("Quitar", "Remove")) {
                 match library::remove_manual(&exe) {
@@ -1617,6 +1690,15 @@ fn add_game(hwnd: HWND) {
         app.reload(hwnd);
         // Deja elegido el que se acaba de añadir.
         app.selected = app.shown.iter().position(|&i| app.games[i].target == exe).unwrap_or(0);
+        app.reveal(hwnd);
+    });
+}
+
+/// Vuelve a leer las carátulas sin perder el juego elegido.
+fn refresh_cover(hwnd: HWND, key: &str) {
+    with_app(|app| {
+        app.reload(hwnd);
+        app.selected = app.shown.iter().position(|&i| covers::key(&app.games[i]) == key).unwrap_or(0);
         app.reveal(hwnd);
     });
 }
@@ -1781,6 +1863,7 @@ fn main() -> Result<()> {
         with_app(|app| {
             app.hotkey = hotkey;
             app.check_update(hwnd);
+            app.fetch_covers(hwnd);
         });
         // Al arrancar con Windows se queda en la bandeja, contando las horas.
         if !has("--segundo-plano") {

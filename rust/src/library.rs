@@ -174,6 +174,7 @@ pub fn load() -> Vec<Game> {
             ..Default::default()
         });
     }
+    crate::covers::apply(&mut list);
     for game in &mut list {
         let id = game.id();
         game.favorite = settings.get("Favorites").and_then(Value::as_array).is_some_and(|f| f.iter().any(|v| v.as_str() == Some(&id)));

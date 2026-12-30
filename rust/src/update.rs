@@ -25,7 +25,7 @@ fn newer(found: &str, current: &str) -> Option<String> {
     (v > parse(current)?).then(|| format!("{}.{}.{}", v[0], v[1], v[2]))
 }
 
-fn download(url: &str) -> Option<Vec<u8>> {
+pub(crate) fn download(url: &str) -> Option<Vec<u8>> {
     // Con la ruta completa: un curl.exe dejado junto a la aplicación no cuenta.
     let curl = PathBuf::from(std::env::var_os("SystemRoot")?).join(r"System32\curl.exe");
     let out = Command::new(curl)

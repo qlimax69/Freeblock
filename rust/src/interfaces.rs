@@ -42,7 +42,7 @@ impl Ui {
         match self {
             Ui::Mini => (440, 440),
             Ui::Map => (1020, 560),
-            Ui::Console => (890, 600),
+            Ui::Console => (920, 600),
             Ui::Panel => (920, 480),
         }
     }
@@ -105,10 +105,9 @@ fn shelf_y(height: f32) -> f32 {
     height - SHELF_H - 16.0
 }
 
-/// Jugar, favorito y carpeta, en la ficha del juego elegido.
+/// Jugar, favorito, carpeta y carátula, en la ficha del juego elegido.
 fn hero_button(i: usize, height: f32) -> D2D_RECT_F {
-    let x = [PAD, PAD + 142.0, PAD + 284.0][i];
-    rect(x, shelf_y(height) - 58.0, 130.0, 34.0)
+    rect(PAD + i as f32 * 142.0, shelf_y(height) - 58.0, 130.0, 34.0)
 }
 
 fn map_area(width: f32, height: f32) -> (f32, f32, f32, f32) {
@@ -344,13 +343,14 @@ impl App {
                     }
                     if double { self.activate(position) } else { None }
                 } else {
-                    let pressed = (0..3).find(|&i| click && inside(hero_button(i, height), x, y));
+                    let pressed = (0..5).find(|&i| click && inside(hero_button(i, height), x, y));
                     match pressed {
                         Some(0) => self.start(self.selected),
                         Some(1) => {
                             self.toggle_favorite(hwnd, self.selected);
                             None
                         }
+                        Some(i @ 3..) => self.cover_action(self.selected, i == 4),
                         Some(_) => {
                             let game = self.shown.get(self.selected).map(|&i| &self.games[i]);
                             game.filter(|g| !g.location.is_empty()).map(|g| Action::Reveal(g.location.clone()))
@@ -427,6 +427,10 @@ impl App {
             pen.button(if game.favorite { t("★ Favorito", "★ Favourite") } else { t("☆ Favorito", "☆ Favourite") }, &self.center, hero_button(1, height), false);
             if !game.location.is_empty() {
                 pen.button(t("Carpeta", "Folder"), &self.center, hero_button(2, height), false);
+            }
+            pen.button(t("Carátula…", "Cover…"), &self.center, hero_button(3, height), false);
+            if covers::has_mine(game) {
+                pen.button(t("Quitar carátula", "Remove cover"), &self.center, hero_button(4, height), false);
             }
         }
         for position in 0..self.shown.len() {
@@ -533,7 +537,7 @@ impl App {
             }
             if self.icons[i].is_none() {
                 let game = self.entry(i);
-                let cover = game.cover.as_ref().and_then(|p| self.load_image(pen.target, p, 24.0 * scale, 30.0 * scale).ok());
+                let cover = game.cover.as_ref().and_then(|p| self.load_cover(pen.target, p, 24.0 * scale, 30.0 * scale).ok());
                 self.icons[i] = Some(cover.or_else(|| self.art_of(pen.target, game, scale * 24.0 / ICON).map(|a| a.bitmap)));
             }
             let game = self.entry(i);

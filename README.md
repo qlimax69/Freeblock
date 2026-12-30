@@ -9,6 +9,7 @@ Freeblock reúne los juegos instalados en tu PC, vengan de la tienda que vengan,
 ### Juegos
 - Encuentra los juegos de Steam, Epic Games, Xbox / Game Pass, GOG, Ubisoft, EA App, Battle.net y Riot.
 - Los muestra como carátulas o como tabla, con tamaño, plataforma y horas jugadas.
+- A los que no tienen carátula se la busca en Steam por su nombre, y puedes poner la que quieras.
 - Permite marcar favoritos y añadir a mano cualquier juego eligiendo su `.exe`.
 - Cuenta las horas de juego mientras Freeblock está abierto, aunque sea en la bandeja.
 
@@ -73,6 +74,7 @@ En **Ajustes** puedes elegir entre cinco temas de color (incluido uno de alto co
 | `Ctrl+Tab` | Pasa a la siguiente pestaña. |
 | `Ctrl+D` o clic derecho | Marca un juego como favorito. |
 | `Insertar` | Añade un juego a mano. |
+| `Ctrl+I` | En Juegos, elige una carátula para el juego marcado. |
 | `F2` | En Juegos, cambia entre carátulas y tabla. En Programas, cambia el orden. |
 | `F5` | Actualiza, o analiza el disco en Archivos y Duplicados. |
 | `Espacio` | Marca un archivo. |
@@ -83,7 +85,7 @@ El icono de la bandeja ofrece además los últimos juegos a los que has jugado.
 
 ## Tus datos
 
-Los ajustes, favoritos, horas y juegos añadidos se guardan en `%APPDATA%\Freeblock\ajustes.json`, en tu PC. Freeblock no envía tus datos a ningún sitio. Su única conexión es con GitHub, al arrancar y una vez al día, para ver si hay una versión nueva.
+Los ajustes, favoritos, horas y juegos añadidos se guardan en `%APPDATA%\Freeblock\ajustes.json`, en tu PC. Freeblock se conecta a GitHub, al arrancar y una vez al día, para ver si hay una versión nueva, y a Steam para buscar las carátulas que falten, enviándole el nombre de esos juegos. No envía nada más. Las carátulas se guardan en `%APPDATA%\Freeblock\caratulas`.
 
 ## Actualizaciones
 
@@ -137,6 +139,7 @@ Todo está en `rust\src\`. La ventana se dibuja con Direct2D y DirectWrite, sobr
 | `games.rs` | Detección de juegos y programas |
 | `library.rs` | Ajustes, favoritos y horas |
 | `manual.rs` | Juegos añadidos a mano |
+| `covers.rs` | Carátulas propias y las que se buscan en Steam |
 | `system.rs` | Limpieza |
 | `scan.rs` | Archivos pesados y duplicados |
 | `files_view.rs` | Vistas de Archivos y Duplicados |
