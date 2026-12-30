@@ -14,7 +14,7 @@ mod system;
 mod theme;
 
 use games::{Game, Program};
-use interfaces::{Ui, Pen, FOOTER, MINI_ROW, MINI_TOP};
+use interfaces::{Ui, Pen, FOOTER, MINI_ROW, MINI_TOP, TAB_GAP};
 use std::cell::RefCell;
 use files_view::{Button, Row};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -46,7 +46,6 @@ const CELL_H: f32 = CARD_H + 72.0;
 const ICON: f32 = 64.0;
 const ROW_H: f32 = 56.0;
 const CLEAN_H: f32 = 76.0;
-const TAB_W: f32 = 120.0;
 /// Donde empiezan las filas en las vistas con barra de botones.
 const FILES_TOP: f32 = 124.0;
 const BUTTON_W: f32 = 132.0;
@@ -99,10 +98,6 @@ fn tool_button(i: usize) -> D2D_RECT_F {
 
 fn check_box(y: f32) -> D2D_RECT_F {
     rect(PAD + 4.0, y + 17.0, 18.0, 18.0)
-}
-
-fn inset(r: D2D_RECT_F) -> D2D_RECT_F {
-    D2D_RECT_F { left: r.left + 14.0, top: r.top + 5.0, ..r }
 }
 
 fn inside(r: D2D_RECT_F, x: f32, y: f32) -> bool {
@@ -190,6 +185,9 @@ struct App {
     hotkey: bool,
     interface: Ui,
     big: IDWriteTextFormat,
+    /// Texto centrado en su caja: botones y tarjetas.
+    center: IDWriteTextFormat,
+    write: IDWriteFactory,
     /// Imagen de fondo de la consola: de qué juego es y cuál.
     hero: Option<(usize, Option<ID2D1Bitmap>)>,
     blocks: Vec<treemap::Block>,
@@ -214,6 +212,9 @@ impl App {
                 Result::Ok(f)
             };
             let games = library::load();
+            let center = format(14.0, DWRITE_FONT_WEIGHT_NORMAL)?;
+            center.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
+            center.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
             Ok(App {
                 covers: games.iter().map(|_| None).collect(),
                 shown: (0..games.len()).collect(),
@@ -248,6 +249,8 @@ impl App {
                 list: !library::cover_view(),
                 title: format(20.0, DWRITE_FONT_WEIGHT_SEMI_BOLD)?,
                 body: format(14.0, DWRITE_FONT_WEIGHT_NORMAL)?,
+                center,
+                write: write.clone(),
             })
         }
     }
@@ -828,19 +831,19 @@ impl App {
                             let place = if art.cover { rect(PAD + 3.0, y + 6.0, 27.0, 40.0) } else { rect(PAD, y + 10.0, 32.0, 32.0) };
                             target.DrawBitmap(&art.bitmap, Some(&place), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
                         }
-                        let platform_x = width - PAD - 580.0;
+                        let platform_x = width - PAD - 620.0;
                         let name = if game.favorite { format!("★ {}", game.name) } else { game.name.clone() };
-                        text(&name, &self.body, rect(PAD + 48.0, y + 16.0, platform_x - PAD - 58.0, 20.0), &ink);
-                        text(&game.platform, &self.body, rect(platform_x, y + 16.0, 110.0, 20.0), &dim);
+                        text(&name, &self.body, rect(PAD + 48.0, y + 16.0, platform_x - PAD - 60.0, 20.0), &ink);
+                        text(&game.platform, &self.body, rect(platform_x, y + 16.0, 130.0, 20.0), &dim);
                         let size = if game.size == 0 { "—".to_string() } else { system::bytes_text(game.size) };
-                        text(&size, &self.body, rect(platform_x + 120.0, y + 16.0, 80.0, 20.0), &ink);
-                        text(&library::usage(game.minutes, game.last_played.as_deref(), &today), &self.body, rect(platform_x + 200.0, y + 16.0, 145.0, 20.0), &dim);
+                        text(&size, &self.body, rect(platform_x + 138.0, y + 16.0, 72.0, 20.0), &ink);
+                        text(&library::usage(game.minutes, game.last_played.as_deref(), &today), &self.body, rect(platform_x + 214.0, y + 16.0, 168.0, 20.0), &dim);
                         if game.manual {
                             target.DrawRectangle(&folder_button(width, y), &dim, 1.0, None);
-                            text("Quitar", &self.body, inset(folder_button(width, y)), &ink);
+                            text("Quitar", &self.center, folder_button(width, y), &ink);
                         }
                         target.DrawRectangle(&main_button(width, y), &accent, 1.0, None);
-                        text("Jugar", &self.body, inset(main_button(width, y)), &ink);
+                        text("Jugar", &self.center, main_button(width, y), &ink);
                     }
                 }
                 View::Games => {
@@ -861,7 +864,7 @@ impl App {
                         let art = self.covers[i].as_ref().and_then(|a| a.as_ref());
                         if !art.is_some_and(|a| a.cover) {
                             target.FillRectangle(&card, &fill);
-                            text(&game.name, &self.body, rect(x + 10.0, y + CARD_H / 2.0 + 20.0, CARD_W - 20.0, 22.0), &ink);
+                            text(&game.name, &self.center, rect(x + 10.0, y + CARD_H / 2.0 + 20.0, CARD_W - 20.0, 22.0), &ink);
                         }
                         if let Some(art) = art {
                             let place = if art.cover { card } else { rect(x + (CARD_W - ICON) / 2.0, y + CARD_H / 2.0 - ICON, ICON, ICON) };
@@ -872,7 +875,7 @@ impl App {
                         }
                         if game.favorite {
                             target.FillRectangle(&rect(x + CARD_W - 30.0, y + 6.0, 24.0, 24.0), &fill);
-                            text("★", &self.body, rect(x + CARD_W - 25.0, y + 8.0, 20.0, 20.0), &accent);
+                            text("★", &self.center, rect(x + CARD_W - 30.0, y + 6.0, 24.0, 24.0), &accent);
                         }
                         text(&game.name, &self.body, rect(x, y + CARD_H + 8.0, CARD_W, 20.0), &ink);
                         text(&game.platform, &self.body, rect(x, y + CARD_H + 27.0, CARD_W, 20.0), &dim);
@@ -906,10 +909,10 @@ impl App {
                         text(&size, &self.body, rect(size_x, y + 16.0, 90.0, 20.0), &ink);
                         if !p.item.location.is_empty() {
                             target.DrawRectangle(&folder_button(width, y), &dim, 1.0, None);
-                            text("Carpeta", &self.body, inset(folder_button(width, y)), &ink);
+                            text("Carpeta", &self.center, folder_button(width, y), &ink);
                         }
                         target.DrawRectangle(&main_button(width, y), &accent, 1.0, None);
-                        text("Desinstalar", &self.body, inset(main_button(width, y)), &ink);
+                        text("Desinstalar", &self.center, main_button(width, y), &ink);
                     }
                 }
                 View::Clean => {
@@ -925,7 +928,7 @@ impl App {
                         text(&size, &self.body, rect(size_x, y + 24.0, 100.0, 20.0), &ink);
                         let button = main_button(width, y + 8.0);
                         target.DrawRectangle(&button, if self.busy { &dim } else { &accent }, 1.0, None);
-                        text(if t.recycle_bin { "Vaciar" } else { "Limpiar" }, &self.body, inset(button), if self.busy { &dim } else { &ink });
+                        text(if t.recycle_bin { "Vaciar" } else { "Limpiar" }, &self.center, button, if self.busy { &dim } else { &ink });
                     }
                 }
                 View::Files | View::Copies => {
@@ -947,7 +950,7 @@ impl App {
                             text(&folder.path.display().to_string(), &self.body, rect(PAD, y + 27.0, size_x - PAD - 14.0, 20.0), &dim);
                             text(&system::bytes_text(folder.size), &self.body, rect(size_x, y + 16.0, 100.0, 20.0), &ink);
                             target.DrawRectangle(&main_button(width, y), &dim, 1.0, None);
-                            text("Mostrar", &self.body, inset(main_button(width, y)), &ink);
+                            text("Mostrar", &self.center, main_button(width, y), &ink);
                             continue;
                         }
                         let Some(file) = self.files.file(row) else {
@@ -974,7 +977,7 @@ impl App {
                         text(&about, &self.body, rect(PAD + 34.0, y + 27.0, name_w, 20.0), &dim);
                         text(&system::bytes_text(file.size), &self.body, rect(size_x, y + 16.0, 100.0, 20.0), &ink);
                         target.DrawRectangle(&main_button(width, y), &dim, 1.0, None);
-                        text("Mostrar", &self.body, inset(main_button(width, y)), &ink);
+                        text("Mostrar", &self.center, main_button(width, y), &ink);
                     }
                 }
                 View::Startup => {
@@ -992,7 +995,7 @@ impl App {
                         text(item.source, &self.body, rect(width - PAD - 290.0, y + 16.0, 160.0, 20.0), &dim);
                         let button = main_button(width, y);
                         target.DrawRectangle(&button, if item.enabled { &accent } else { &dim }, 1.0, None);
-                        text(if item.enabled { "Activado" } else { "Desactivado" }, &self.body, inset(button), &ink);
+                        text(if item.enabled { "Activado" } else { "Desactivado" }, &self.center, button, &ink);
                     }
                 }
                 View::Settings => {
@@ -1033,12 +1036,11 @@ impl App {
             if !self.console_home() && self.view != View::Map {
                 target.FillRectangle(&rect(0.0, 0.0, width, self.top() - 8.0), &back);
             }
-            let tabs = if self.view == View::Mini { Vec::new() } else { self.tabs() };
-            for (i, (label, view)) in tabs.iter().enumerate() {
-                let x = PAD + i as f32 * TAB_W;
-                text(label, &self.title, rect(x, 14.0, TAB_W - 10.0, 34.0), if *view == self.view { &ink } else { &dim });
-                if *view == self.view {
-                    target.FillRectangle(&rect(x, 47.0, 40.0, 3.0), &accent);
+            let tabs = if self.view == View::Mini { Vec::new() } else { self.tab_rects() };
+            for (r, label, view) in tabs {
+                text(label, &self.title, r, if view == self.view { &ink } else { &dim });
+                if view == self.view {
+                    target.FillRectangle(&rect(r.left, 47.0, r.right - r.left, 3.0), &accent);
                 }
             }
             if self.view == View::Mini {
@@ -1051,7 +1053,7 @@ impl App {
                 let toggle = if self.list { "Ver carátulas" } else { "Ver en lista" };
                 for (i, label) in [toggle, "Añadir juego"].iter().enumerate() {
                     target.DrawRectangle(&tool_button(i), &dim, 1.0, None);
-                    text(label, &self.body, inset(tool_button(i)), &ink);
+                    text(label, &self.center, tool_button(i), &ink);
                 }
             }
             if matches!(self.view, View::Files | View::Copies) {
@@ -1059,7 +1061,7 @@ impl App {
                     let r = tool_button(i);
                     let strong = matches!(button, Button::Recycle | Button::Scan | Button::FindCopies);
                     target.DrawRectangle(&r, if strong { &accent } else { &dim }, 1.0, None);
-                    text(label, &self.body, inset(r), &ink);
+                    text(label, &self.center, r, &ink);
                 }
             }
             if target.EndDraw(None, None).is_err() {
@@ -1161,11 +1163,12 @@ impl App {
                     return action;
                 }
                 if y < self.top() {
-                    let tab = *self.tabs().get(((x - PAD) / TAB_W).floor() as usize).filter(|_| x >= PAD && y < 52.0)?;
-                    if msg != WM_LBUTTONDOWN || tab.1 == self.view {
+                    // Cada pestaña se lleva la mitad del hueco con sus vecinas.
+                    let (.., view) = self.tab_rects().into_iter().find(|(r, ..)| y < 52.0 && x >= r.left - TAB_GAP / 2.0 && x < r.right + TAB_GAP / 2.0)?;
+                    if msg != WM_LBUTTONDOWN || view == self.view {
                         return None;
                     }
-                    self.show(hwnd, tab.1);
+                    self.show(hwnd, view);
                 } else {
                     let position = match self.view {
                         View::Games if !self.list => hit(x, y, self.scroll, cols, count)?,

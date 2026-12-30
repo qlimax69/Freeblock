@@ -10,6 +10,7 @@ const SHELF_STEP: f32 = SHELF_W + 14.0;
 pub const MINI_TOP: f32 = 72.0;
 pub const MINI_ROW: f32 = 40.0;
 const SIDE: f32 = 272.0;
+pub const TAB_GAP: f32 = 32.0;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Ui {
@@ -39,10 +40,10 @@ impl Ui {
     /// Tamaño mínimo de la ventana en unidades independientes del DPI.
     pub fn min_size(self) -> (i32, i32) {
         match self {
-            Ui::Mini => (380, 440),
+            Ui::Mini => (440, 440),
             Ui::Map => (1020, 560),
             Ui::Console => (890, 600),
-            Ui::Panel => (890, 480),
+            Ui::Panel => (920, 480),
         }
     }
 }
@@ -63,12 +64,12 @@ impl Pen<'_> {
         unsafe { self.target.DrawText(&wide, format, &r, brush, D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL) };
     }
 
-    fn button(&self, label: &str, format: &IDWriteTextFormat, r: D2D_RECT_F, strong: bool) {
+    fn button(&self, label: &str, center: &IDWriteTextFormat, r: D2D_RECT_F, strong: bool) {
         unsafe {
             self.target.FillRectangle(&r, &self.fill);
             self.target.DrawRectangle(&r, if strong { &self.accent } else { &self.dim }, 1.0, None);
         }
-        self.text(label, format, inset(r), &self.ink);
+        self.text(label, center, r, &self.ink);
     }
 
     /// Degradado lineal del color de fondo entre dos puntos, cada parada con su opacidad.
@@ -90,8 +91,14 @@ impl Pen<'_> {
     }
 }
 
-fn chip(i: usize, width: f32, height: f32) -> D2D_RECT_F {
-    rect(width - 14.0 - (INTERFACES.len() - i) as f32 * CHIP, height + 6.0, CHIP - 6.0, 28.0)
+/// Margen del pie: el mismo que el contenido que tiene encima.
+fn footer_margin(view: View) -> f32 {
+    if view == View::Mini { 12.0 } else { PAD }
+}
+
+fn chip(i: usize, width: f32, height: f32, margin: f32) -> D2D_RECT_F {
+    // El último acaba justo en el margen derecho.
+    rect(width - margin + 6.0 - (INTERFACES.len() - i) as f32 * CHIP, height + 6.0, CHIP - 6.0, 28.0)
 }
 
 fn shelf_y(height: f32) -> f32 {
@@ -100,8 +107,8 @@ fn shelf_y(height: f32) -> f32 {
 
 /// Jugar, favorito y carpeta, en la ficha del juego elegido.
 fn hero_button(i: usize, height: f32) -> D2D_RECT_F {
-    let (x, w) = [(PAD, 130.0), (PAD + 142.0, 150.0), (PAD + 304.0, 110.0)][i];
-    rect(x, shelf_y(height) - 58.0, w, 34.0)
+    let x = [PAD, PAD + 142.0, PAD + 284.0][i];
+    rect(x, shelf_y(height) - 58.0, 130.0, 34.0)
 }
 
 fn map_area(width: f32, height: f32) -> (f32, f32, f32, f32) {
@@ -109,7 +116,7 @@ fn map_area(width: f32, height: f32) -> (f32, f32, f32, f32) {
 }
 
 fn side_button(i: usize, width: f32) -> D2D_RECT_F {
-    rect(width - PAD - SIDE, FILES_TOP + 172.0 + i as f32 * 42.0, 190.0, 32.0)
+    rect(width - PAD - SIDE, FILES_TOP + 172.0 + i as f32 * 42.0, SIDE, 32.0)
 }
 
 pub fn disk_space(root: &std::path::Path) -> Option<(u64, u64)> {
@@ -126,6 +133,26 @@ impl App {
     pub fn tabs(&self) -> Vec<(&'static str, View)> {
         let map = (self.interface == Ui::Map).then_some(("Mapa", View::Map));
         map.into_iter().chain(TABS).collect()
+    }
+
+    /// Caja de cada pestaña, del ancho de su texto para que los huecos sean iguales.
+    pub fn tab_rects(&self) -> Vec<(D2D_RECT_F, &'static str, View)> {
+        let mut x = PAD;
+        self.tabs()
+            .into_iter()
+            .map(|(label, view)| {
+                let wide: Vec<u16> = label.encode_utf16().collect();
+                let mut m = DWRITE_TEXT_METRICS::default();
+                unsafe {
+                    if let Ok(layout) = self.write.CreateTextLayout(&wide, &self.title, 1000.0, 34.0) {
+                        let _ = layout.GetMetrics(&mut m);
+                    }
+                }
+                let r = rect(x, 14.0, m.width.ceil() + 1.0, 34.0);
+                x = r.right + TAB_GAP;
+                (r, label, view)
+            })
+            .collect()
     }
 
     /// Juego o programa de una fila de Mini, donde los programas van detrás de los juegos.
@@ -252,7 +279,7 @@ impl App {
         let click = msg == WM_LBUTTONDOWN;
         let double = msg == WM_LBUTTONDBLCLK;
         if y >= height {
-            let picked = INTERFACES.iter().enumerate().find(|(i, _)| inside(chip(*i, width, height), x, y));
+            let picked = INTERFACES.iter().enumerate().find(|(i, _)| inside(chip(*i, width, height, footer_margin(self.view)), x, y));
             return Some(match picked {
                 Some((_, &(interface, ..))) if click => self.set_interface(hwnd, interface),
                 _ => None,
@@ -390,10 +417,10 @@ impl App {
                 .filter(|s| !s.is_empty())
                 .collect();
             pen.text(&about.join("  ·  "), &self.body, rect(PAD, top - 88.0, width - 2.0 * PAD, 22.0), &pen.ink);
-            pen.button("Jugar", &self.title, hero_button(0, height), true);
-            pen.button(if game.favorite { "★ Favorito" } else { "☆ Favorito" }, &self.body, hero_button(1, height), false);
+            pen.button("Jugar", &self.center, hero_button(0, height), true);
+            pen.button(if game.favorite { "★ Favorito" } else { "☆ Favorito" }, &self.center, hero_button(1, height), false);
             if !game.location.is_empty() {
-                pen.button("Carpeta", &self.body, hero_button(2, height), false);
+                pen.button("Carpeta", &self.center, hero_button(2, height), false);
             }
         }
         for position in 0..self.shown.len() {
@@ -411,7 +438,7 @@ impl App {
             unsafe {
                 if !art.is_some_and(|a| a.cover) {
                     pen.target.FillRectangle(&card, &pen.fill);
-                    pen.text(&self.games[i].name, &self.body, rect(x + 8.0, card.top + SHELF_H / 2.0 + 20.0, SHELF_W - 16.0, 22.0), &pen.ink);
+                    pen.text(&self.games[i].name, &self.center, rect(x + 8.0, card.top + SHELF_H / 2.0 + 20.0, SHELF_W - 16.0, 22.0), &pen.ink);
                 }
                 if let Some(art) = art {
                     let place = if art.cover { card } else { rect(x + (SHELF_W - ICON) / 2.0, card.top + SHELF_H / 2.0 - ICON, ICON, ICON) };
@@ -456,7 +483,7 @@ impl App {
         }
         for (i, drive) in self.files.drives.iter().enumerate() {
             let label = drive.to_string_lossy().trim_end_matches('\\').to_string();
-            pen.button(&format!("Disco {label}"), &self.body, tool_button(i), i == self.disk);
+            pen.button(&format!("Disco {label}"), &self.center, tool_button(i), i == self.disk);
         }
         let mut x = width - PAD - SIDE;
         for (kind, label, step) in [(Kind::Game, "Juegos", 78.0), (Kind::Program, "Programas", 100.0), (Kind::Files, "Archivos", 90.0)] {
@@ -483,7 +510,7 @@ impl App {
             pen.text(line, &self.body, rect(x, FILES_TOP + 132.0 + n as f32 * 18.0, SIDE, 18.0), &pen.dim);
         }
         for (i, label) in self.block_buttons().iter().enumerate() {
-            pen.button(label, &self.body, side_button(i, width), i == 0);
+            pen.button(label, &self.center, side_button(i, width), i == 0);
         }
         Ok(())
     }
@@ -507,11 +534,14 @@ impl App {
                     pen.target.FillRectangle(&rect(8.0, y, width - 16.0, MINI_ROW - 3.0), &pen.fill);
                 }
                 if let Some(Some(icon)) = &self.icons[i] {
-                    pen.target.DrawBitmap(icon, Some(&rect(14.0, y + 4.0, 24.0, 30.0)), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
+                    // Los iconos son cuadrados y las carátulas no: cada uno con su proporción.
+                    let size = icon.GetSize();
+                    let h = (24.0 * size.height / size.width).min(30.0);
+                    pen.target.DrawBitmap(icon, Some(&rect(14.0, y + (MINI_ROW - 3.0 - h) / 2.0, 24.0, h)), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
                 }
             }
-            pen.text(&game.name, &self.body, rect(50.0, y + 9.0, width - 170.0, 20.0), &pen.ink);
-            pen.text(&game.platform, &self.body, rect(width - 110.0, y + 9.0, 98.0, 20.0), &pen.dim);
+            pen.text(&game.name, &self.body, rect(50.0, y + 9.0, width - 202.0, 20.0), &pen.ink);
+            pen.text(&game.platform, &self.body, rect(width - 142.0, y + 9.0, 130.0, 20.0), &pen.dim);
         }
         if self.shown.is_empty() {
             pen.text("Nada con ese nombre.", &self.body, rect(14.0, MINI_TOP + 8.0, width - 28.0, 20.0), &pen.dim);
@@ -533,20 +563,21 @@ impl App {
         unsafe {
             pen.target.FillRectangle(&rect(0.0, height, width, FOOTER), &pen.fill);
         }
-        let chips_x = chip(0, width, height).left;
+        let margin = footer_margin(self.view);
+        let chips_x = chip(0, width, height, margin).left;
         let free = if self.view == View::Mini {
             format!("{} libres", system::bytes_text(self.disks.iter().map(|d| d.1).sum()))
         } else {
             self.disks.iter().map(|d| format!("{} {} libres", d.0, system::bytes_text(d.1))).collect::<Vec<_>>().join("     ")
         };
-        pen.text(&free, &self.body, rect(14.0, height + 10.0, chips_x - 24.0, 20.0), &pen.dim);
+        pen.text(&free, &self.body, rect(margin, height + 10.0, chips_x - margin - 10.0, 20.0), &pen.dim);
         for (i, &(interface, _, label)) in INTERFACES.iter().enumerate() {
-            let r = chip(i, width, height);
+            let r = chip(i, width, height, margin);
             let on = interface == self.interface;
             if on {
                 unsafe { pen.target.DrawRectangle(&r, &pen.accent, 1.0, None) };
             }
-            pen.text(label, &self.body, rect(r.left + 7.0, r.top + 5.0, r.right - r.left - 7.0, 20.0), if on { &pen.ink } else { &pen.dim });
+            pen.text(label, &self.center, r, if on { &pen.ink } else { &pen.dim });
         }
     }
 
