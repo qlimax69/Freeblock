@@ -1,6 +1,6 @@
 //! Diálogos con el aspecto de la app, en vez de los de Windows: avisos, confirmaciones y el instalador.
 use crate::theme::{self, Palette, PALETTES};
-use crate::{library, shell};
+use crate::{lang, library, shell};
 use std::cell::RefCell;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -25,7 +25,7 @@ const BAR: f32 = 44.0;
 const CHECK_H: f32 = 34.0;
 const BUTTON_H: f32 = 34.0;
 const FOOT: f32 = 70.0;
-const STEPS: [&str; 3] = ["Opciones", "Instalando", "Listo"];
+const STEPS: [lang::Text; 3] = [["Opciones", "Options"], ["Instalando", "Installing"], ["Listo", "Done"]];
 const STEPS_H: f32 = 36.0;
 const TASK_H: f32 = 28.0;
 
@@ -272,7 +272,7 @@ impl State {
                     let x = PAD + i as f32 * (w + 8.0);
                     let reached = i < self.page;
                     target.FillRoundedRectangle(&round(rect(x, top, w, 4.0), 2.0), if reached { &accent } else { &fill });
-                    let label: Vec<u16> = format!("{}. {name}", i + 1).encode_utf16().collect();
+                    let label: Vec<u16> = format!("{}. {}", i + 1, lang::pick(*name)).encode_utf16().collect();
                     target.DrawText(&label, &small, &rect(x, top + 8.0, w, 20.0), if reached { &ink } else { &dim },
                         D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
                 }

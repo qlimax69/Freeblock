@@ -3,6 +3,7 @@ use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 use std::{env, fs};
+use crate::lang::{self, Text};
 use windows::core::PCWSTR;
 use windows::Win32::UI::Shell::*;
 
@@ -10,8 +11,8 @@ const REPARSE_POINT: u32 = 0x400;
 
 #[derive(Clone)]
 pub struct Target {
-    pub title: &'static str,
-    pub detail: &'static str,
+    pub title: Text,
+    pub detail: Text,
     pub paths: Vec<PathBuf>,
     /// No se toca lo creado o cambiado en estas últimas horas.
     pub min_age_hours: u64,
@@ -73,15 +74,15 @@ pub fn targets() -> Vec<Target> {
     let profile = PathBuf::from(env::var_os("USERPROFILE").unwrap_or_default());
     let target = |title, detail, paths, min_age_hours| Target { title, detail, paths, min_age_hours, recycle_bin: false, bytes: 0 };
     let mut list = vec![
-        target("Archivos temporales", "Restos de programas en tu carpeta TEMP. Se respeta lo creado en las últimas 24 horas.",
+        target(["Archivos temporales", "Temporary files"], ["Restos de programas en tu carpeta TEMP. Se respeta lo creado en las últimas 24 horas.", "Program leftovers in your TEMP folder. Anything from the last 24 hours is kept."],
             Some(temp).filter(|t| safe_temp(t, &profile)).into_iter().collect(), 24),
-        target("Caché de navegadores", "Chrome, Edge, Brave, Vivaldi y Firefox. Conserva contraseñas, historial y sesiones.", browser, 0),
-        target("Caché de sombreadores", "La tarjeta gráfica la vuelve a crear. La primera partida de cada juego puede tardar más.",
+        target(["Caché de navegadores", "Browser cache"], ["Chrome, Edge, Brave, Vivaldi y Firefox. Conserva contraseñas, historial y sesiones.", "Chrome, Edge, Brave, Vivaldi and Firefox. Keeps passwords, history and sessions."], browser, 0),
+        target(["Caché de sombreadores", "Shader cache"], ["La tarjeta gráfica la vuelve a crear. La primera partida de cada juego puede tardar más.", "Your graphics card rebuilds it. The first run of each game may take longer."],
             [r"NVIDIA\DXCache", r"NVIDIA\GLCache", r"AMD\DxCache", r"AMD\DxcCache", "D3DSCache"].iter().filter_map(|p| in_local(p)).collect(), 0),
-        target("Informes de errores", "Volcados que Windows guarda cuando un programa se cierra solo.",
+        target(["Informes de errores", "Error reports"], ["Volcados que Windows guarda cuando un programa se cierra solo.", "Dumps Windows keeps when a program crashes."],
             ["CrashDumps", r"Microsoft\Windows\WER\ReportArchive", r"Microsoft\Windows\WER\ReportQueue"].iter().filter_map(|p| in_local(p)).collect(), 0),
     ];
-    list.push(Target { recycle_bin: true, ..target("Papelera de reciclaje", "Vaciarla es definitivo: no podrás recuperar lo que contiene.", Vec::new(), 0) });
+    list.push(Target { recycle_bin: true, ..target(["Papelera de reciclaje", "Recycle Bin"], ["Vaciarla es definitivo: no podrás recuperar lo que contiene.", "Emptying it is permanent: you cannot recover its contents."], Vec::new(), 0) });
     list
 }
 
@@ -157,7 +158,8 @@ pub fn bytes_text(bytes: u64) -> String {
         unit += 1;
     }
     let decimals = usize::from(unit >= 3);
-    format!("{value:.decimals$} {}", ["B", "KB", "MB", "GB", "TB"][unit]).replace('.', ",")
+    let text = format!("{value:.decimals$} {}", ["B", "KB", "MB", "GB", "TB"][unit]);
+    if lang::english() { text } else { text.replace('.', ",") }
 }
 
 #[cfg(test)]

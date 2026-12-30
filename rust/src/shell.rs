@@ -1,4 +1,5 @@
 //! Icono de la bandeja, atajo global y una sola ventana abierta.
+use crate::lang;
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -100,8 +101,8 @@ pub fn menu(hwnd: HWND, games: &[String]) -> Option<Choice> {
         if !games.is_empty() {
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
         }
-        let _ = AppendMenuW(menu, MF_STRING, OPEN, w!("Abrir Freeblock"));
-        let _ = AppendMenuW(menu, MF_STRING, EXIT, w!("Salir"));
+        let _ = AppendMenuW(menu, MF_STRING, OPEN, if lang::english() { w!("Open Freeblock") } else { w!("Abrir Freeblock") });
+        let _ = AppendMenuW(menu, MF_STRING, EXIT, if lang::english() { w!("Exit") } else { w!("Salir") });
         let mut at = POINT::default();
         let _ = GetCursorPos(&mut at);
         // Sin esto el menú no se cierra al pulsar fuera.

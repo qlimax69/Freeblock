@@ -1,4 +1,5 @@
 //! Pestañas Archivos y Duplicados: estado, barra de botones, filas y clics.
+use crate::lang::{self, t, tf};
 use crate::scan::{self, File};
 use crate::system::bytes_text;
 use std::collections::HashSet;
@@ -114,7 +115,7 @@ impl State {
         let Some(&row) = self.rows.get(position) else { return };
         let Some(file) = self.file(row) else { return };
         if let Some(owner) = &file.owner {
-            self.message = format!("Es parte de {owner}: desinstálalo en vez de borrar sus archivos sueltos.");
+            self.message = tf!("Es parte de {owner}: desinstálalo en vez de borrar sus archivos sueltos.", "It is part of {owner}: uninstall it instead of deleting its files one by one.");
             return;
         }
         let path = file.path.clone();
@@ -137,7 +138,7 @@ impl State {
                 let marked = group.iter().any(|f| self.marked_copies.contains(&f.path));
                 // Tiene que quedar una copia sin marcar, y seguir existiendo.
                 if marked && !group.iter().any(|f| !self.marked_copies.contains(&f.path) && f.path.is_file()) {
-                    return Err("Has marcado todas las copias de un archivo. Deja al menos una sin marcar.");
+                    return Err(t("Has marcado todas las copias de un archivo. Deja al menos una sin marcar.", "You marked every copy of a file. Leave at least one unmarked."));
                 }
             }
             self.copies.iter().flatten().flatten().filter(|f| self.marked_copies.contains(&f.path)).collect()
@@ -146,7 +147,7 @@ impl State {
         };
         let chosen: Vec<&File> = chosen.into_iter().filter(|f| f.owner.is_none()).collect();
         if chosen.is_empty() {
-            return Err("No hay nada marcado.");
+            return Err(t("No hay nada marcado.", "Nothing is marked."));
         }
         Ok((chosen.iter().map(|f| f.path.clone()).collect(), chosen.iter().map(|f| f.size).sum()))
     }
@@ -167,33 +168,33 @@ impl State {
     /// Botones de la barra, de izquierda a derecha, con su texto.
     pub fn buttons(&self, duplicates: bool) -> Vec<(Button, String)> {
         if self.working.is_some() {
-            return vec![(Button::Scan, "Detener (Esc)".into())];
+            return vec![(Button::Scan, t("Detener (Esc)", "Stop (Esc)").into())];
         }
         let marked = if duplicates { self.marked_copies.len() } else { self.marked.len() };
         let mut list = if duplicates {
-            vec![(Button::FindCopies, "Buscar duplicados".to_string()), (Button::MarkCopies, "Marcar copias".to_string())]
+            vec![(Button::FindCopies, t("Buscar duplicados", "Find duplicates").to_string()), (Button::MarkCopies, t("Marcar copias", "Mark copies").to_string())]
         } else {
             let place = match self.place {
-                0 => "Tus carpetas".to_string(),
-                n => format!("Disco {}", self.drives[n - 1].display().to_string().trim_end_matches('\\')),
+                0 => t("Tus carpetas", "Your folders").to_string(),
+                n => tf!("Disco {}", "Drive {}", self.drives[n - 1].display().to_string().trim_end_matches('\\')),
             };
-            let order = ["Más grandes", "Más antiguos", "Más nuevos", "Por nombre"][self.order];
+            let order = [t("Más grandes", "Largest"), t("Más antiguos", "Oldest"), t("Más nuevos", "Newest"), t("Por nombre", "By name")][self.order];
             vec![
-                (Button::Scan, "Analizar".to_string()),
+                (Button::Scan, t("Analizar", "Scan").to_string()),
                 (Button::Where, place),
-                (Button::Minimum, format!("Desde {}", bytes_text(MINIMUMS[self.minimum] << 20))),
-                (Button::Category, self.category.unwrap_or("Todo tipo").to_string()),
+                (Button::Minimum, tf!("Desde {}", "From {}", bytes_text(MINIMUMS[self.minimum] << 20))),
+                (Button::Category, self.category.map_or(t("Todo tipo", "All types"), lang::name).to_string()),
                 (Button::Order, order.to_string()),
             ]
         };
         if marked > 0 {
-            list.push((Button::Recycle, format!("A la Papelera ({marked})")));
+            list.push((Button::Recycle, tf!("A la Papelera ({marked})", "Recycle ({marked})")));
         } else if !duplicates && self.files.is_some() {
             // Con algo marcado no cabe, y conviene no perder de vista lo que se va a borrar.
             if self.show_folders {
                 list.truncate(3);
             }
-            list.push((Button::Folders, if self.show_folders { "Ver archivos" } else { "Carpetas" }.to_string()));
+            list.push((Button::Folders, if self.show_folders { t("Ver archivos", "See files") } else { t("Carpetas", "Folders") }.to_string()));
         }
         list
     }
@@ -229,21 +230,22 @@ impl State {
                 true => self.copies.iter().flatten().flatten().filter(|f| set.contains(&f.path)).map(|f| f.size).sum(),
                 false => self.files.iter().flatten().filter(|f| set.contains(&f.path)).map(|f| f.size).sum(),
             };
-            return format!("{} marcados, {}. Supr: a la Papelera.", set.len(), bytes_text(size));
+            return tf!("{} marcados, {}. Supr: a la Papelera.", "{} marked, {}. Del: send to Recycle Bin.", set.len(), bytes_text(size));
         }
         if !duplicates && self.show_folders {
-            return format!("{} carpetas de más de 200 MB en el último análisis · Intro o Mostrar: abrir en el Explorador", self.folders.len());
+            return tf!("{} carpetas de más de 200 MB en el último análisis · Intro o Mostrar: abrir en el Explorador", "{} folders over 200 MB in the last scan · Enter or Show: open in Explorer", self.folders.len());
         }
         match (duplicates, &self.files, &self.copies) {
-            (false, None, _) => "Pulsa Analizar (F5) para buscar los archivos que más ocupan.".into(),
-            (false, Some(f), _) => format!(
+            (false, None, _) => t("Pulsa Analizar (F5) para buscar los archivos que más ocupan.", "Press Scan (F5) to find the largest files.").into(),
+            (false, Some(f), _) => tf!(
                 "{} archivos, {}. Espacio: marcar · Ctrl+O: mostrar en su carpeta · escribe para filtrar",
+                "{} files, {}. Space: mark · Ctrl+O: show in folder · type to filter",
                 f.len(),
                 bytes_text(f.iter().map(|x| x.size).sum())
             ),
-            (true, _, None) => "Compara el contenido de los archivos pesados. Si no has analizado, se analiza primero.".into(),
-            (true, _, Some(c)) if c.is_empty() => "No hay copias idénticas en el último análisis.".into(),
-            (true, _, Some(c)) => format!("{} archivos con copias, {} recuperables.", c.len(), bytes_text(c.iter().map(|g| scan::wasted(g)).sum())),
+            (true, _, None) => t("Compara el contenido de los archivos pesados. Si no has analizado, se analiza primero.", "Compares the content of large files. If you have not scanned, it scans first.").into(),
+            (true, _, Some(c)) if c.is_empty() => t("No hay copias idénticas en el último análisis.", "No identical copies in the last scan.").into(),
+            (true, _, Some(c)) => tf!("{} archivos con copias, {} recuperables.", "{} files with copies, {} recoverable.", c.len(), bytes_text(c.iter().map(|g| scan::wasted(g)).sum())),
         }
     }
 }

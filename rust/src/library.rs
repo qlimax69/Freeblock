@@ -1,5 +1,7 @@
 //! Favoritos, horas y juegos añadidos a mano, en %APPDATA%\Freeblock\ajustes.json.
 use crate::games::{self, Game};
+use crate::lang::{self, tf};
+use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use serde_json::{json, Map, Value};
 use std::{fs, io, path::{Path, PathBuf}};
 use windows::Win32::Foundation::{CloseHandle, FILETIME, SYSTEMTIME};
@@ -44,6 +46,22 @@ pub fn palette() -> String {
 pub fn set_palette(key: &str) -> io::Result<()> {
     update(|s| {
         s.insert("Palette".into(), json!(key));
+    })
+}
+
+/// El elegido y, la primera vez, el de Windows.
+pub fn english() -> bool {
+    let settings = file().and_then(|f| read(&f).ok()).unwrap_or_default();
+    match settings.get("Language").and_then(Value::as_str) {
+        Some(code) => code == "en",
+        // 0x0A es español, en cualquiera de sus variantes.
+        None => unsafe { GetUserDefaultUILanguage() & 0x3FF != 0x0A },
+    }
+}
+
+pub fn set_english(english: bool) -> io::Result<()> {
+    update(|s| {
+        s.insert("Language".into(), json!(if english { "en" } else { "es" }));
     })
 }
 
@@ -194,16 +212,17 @@ pub fn usage(minutes: u64, last: Option<&str>, today: &str) -> String {
         1..=59 => format!("{minutes} min"),
         _ => format!("{} h", (minutes + 30) / 60),
     };
+    let en = lang::english();
     let when = last.and_then(|l| Some(day_number(today)? - day_number(l)?)).map(|days| match days {
-        ..=0 => "hoy".to_string(),
-        1 => "ayer".to_string(),
-        2..=59 => format!("hace {days} días"),
-        60..=729 => format!("hace {} meses", days / 30),
-        _ => format!("hace {} años", days / 365),
+        ..=0 => lang::t("hoy", "today").to_string(),
+        1 => lang::t("ayer", "yesterday").to_string(),
+        2..=59 => tf!("hace {days} días", "{days} days ago"),
+        60..=729 => tf!("hace {} meses", "{} months ago", days / 30),
+        _ => tf!("hace {} años", "{} years ago", days / 365),
     });
     match (played.is_empty(), when) {
-        (true, None) => "Sin partidas registradas".into(),
-        (true, Some(w)) => format!("Jugado {w}"),
+        (true, None) => if en { "No playtime yet" } else { "Sin partidas registradas" }.into(),
+        (true, Some(w)) => tf!("Jugado {w}", "Played {w}"),
         (false, None) => played,
         (false, Some(w)) => format!("{played} · {w}"),
     }

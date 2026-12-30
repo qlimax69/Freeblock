@@ -1,4 +1,5 @@
 //! Añadir un juego a mano: elegir el .exe y sacar su nombre.
+use crate::lang;
 use std::path::{Path, PathBuf};
 use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Foundation::HWND;
@@ -11,8 +12,8 @@ use windows::Win32::UI::Shell::{FileOpenDialog, IFileOpenDialog, SIGDN_FILESYSPA
 pub fn pick_exe(hwnd: HWND) -> Option<PathBuf> {
     unsafe {
         let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
-        dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Programas (*.exe)"), pszSpec: w!("*.exe") }]).ok()?;
-        dialog.SetTitle(w!("Elige el programa que inicia el juego")).ok()?;
+        dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: if lang::english() { w!("Programs (*.exe)") } else { w!("Programas (*.exe)") }, pszSpec: w!("*.exe") }]).ok()?;
+        dialog.SetTitle(if lang::english() { w!("Choose the program that starts the game") } else { w!("Elige el programa que inicia el juego") }).ok()?;
         dialog.Show(hwnd).ok()?;
         let chosen = dialog.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
         let path = chosen.to_string().ok().map(PathBuf::from);

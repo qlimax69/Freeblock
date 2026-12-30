@@ -132,7 +132,7 @@ impl App {
 
     pub fn tabs(&self) -> Vec<(&'static str, View)> {
         let map = (self.interface == Ui::Map).then_some(("Mapa", View::Map));
-        map.into_iter().chain(TABS).collect()
+        map.into_iter().chain(TABS.map(|(label, view)| (lang::pick(label), view))).map(|(label, view)| (lang::name(label), view)).collect()
     }
 
     /// Caja de cada pestaña, del ancho de su texto para que los huecos sean iguales.
@@ -192,7 +192,7 @@ impl App {
         self.show(hwnd, interface.home());
         let key = INTERFACES.iter().find(|i| i.0 == interface).map_or("panel", |i| i.1);
         if let Err(e) = library::set_interface(key) {
-            self.message = format!("No se pudo guardar la interfaz: {e}");
+            self.message = tf!("No se pudo guardar la interfaz: {e}", "Could not save the layout: {e}");
         }
         Some(Action::Resize { from })
     }
@@ -418,15 +418,15 @@ impl App {
             let top = shelf_y(height);
             pen.text(&game.name, &self.big, rect(PAD, top - 148.0, width - 2.0 * PAD, 54.0), &pen.ink);
             let size = if game.size == 0 { String::new() } else { system::bytes_text(game.size) };
-            let about: Vec<String> = [library::usage(game.minutes, game.last_played.as_deref(), &today), size, game.platform.clone()]
+            let about: Vec<String> = [library::usage(game.minutes, game.last_played.as_deref(), &today), size, lang::name(&game.platform).to_string()]
                 .into_iter()
                 .filter(|s| !s.is_empty())
                 .collect();
             pen.text(&about.join("  ·  "), &self.body, rect(PAD, top - 88.0, width - 2.0 * PAD, 22.0), &pen.ink);
-            pen.button("Jugar", &self.center, hero_button(0, height), true);
-            pen.button(if game.favorite { "★ Favorito" } else { "☆ Favorito" }, &self.center, hero_button(1, height), false);
+            pen.button(t("Jugar", "Play"), &self.center, hero_button(0, height), true);
+            pen.button(if game.favorite { t("★ Favorito", "★ Favourite") } else { t("☆ Favorito", "☆ Favourite") }, &self.center, hero_button(1, height), false);
             if !game.location.is_empty() {
-                pen.button("Carpeta", &self.center, hero_button(2, height), false);
+                pen.button(t("Carpeta", "Folder"), &self.center, hero_button(2, height), false);
             }
         }
         for position in 0..self.shown.len() {
@@ -483,16 +483,16 @@ impl App {
             }
             if w >= 64.0 && h >= 40.0 {
                 let on = if block.kind == Kind::Free { &pen.ink } else { &over };
-                pen.text(&block.name, &self.body, rect(r.0 + 7.0, r.1 + 5.0, w - 14.0, 20.0), on);
+                pen.text(lang::name(&block.name), &self.body, rect(r.0 + 7.0, r.1 + 5.0, w - 14.0, 20.0), on);
                 pen.text(&system::bytes_text(block.bytes), &self.body, rect(r.0 + 7.0, r.1 + 23.0, w - 14.0, 17.0), on);
             }
         }
         for (i, drive) in self.files.drives.iter().enumerate() {
             let label = drive.to_string_lossy().trim_end_matches('\\').to_string();
-            pen.button(&format!("Disco {label}"), &self.center, tool_button(i), i == self.disk);
+            pen.button(&tf!("Disco {label}", "Drive {label}"), &self.center, tool_button(i), i == self.disk);
         }
         let mut x = width - PAD - SIDE;
-        for (kind, label, step) in [(Kind::Game, "Juegos", 78.0), (Kind::Program, "Programas", 100.0), (Kind::Files, "Archivos", 90.0)] {
+        for (kind, label, step) in [(Kind::Game, t("Juegos", "Games"), 78.0), (Kind::Program, t("Programas", "Programs"), 100.0), (Kind::Files, t("Archivos", "Files"), 90.0)] {
             unsafe { pen.target.FillRectangle(&rect(x, 90.0, 13.0, 13.0), &brush(shade(kind))?) };
             pen.text(label, &self.body, rect(x + 19.0, 87.0, step - 24.0, 20.0), &pen.ink);
             x += step;
@@ -501,22 +501,24 @@ impl App {
         let x = width - PAD - SIDE;
         let total: u64 = weights.iter().sum();
         let (kind, detail) = match block.kind {
-            Kind::Game => ("Juego", ["Lo que declara su tienda.", ""]),
-            Kind::Program => ("Programa", ["Lo que declara su instalador.", ""]),
-            Kind::Files => ("Archivos pesados", ["Del último análisis, sin contar", "los de juegos y programas."]),
-            Kind::Rest => ("Sin identificar", ["Windows, tus archivos y datos", "de aplicaciones."]),
-            Kind::Free => ("Espacio libre", ["Disponible en este disco.", ""]),
+            Kind::Game => (t("Juego", "Game"), [t("Lo que declara su tienda.", "As reported by its store."), ""]),
+            Kind::Program => (t("Programa", "Program"), [t("Lo que declara su instalador.", "As reported by its installer."), ""]),
+            Kind::Files => (t("Archivos pesados", "Large files"), [t("Del último análisis, sin contar", "From the last scan, not counting"), t("los de juegos y programas.", "those of games and programs.")]),
+            Kind::Rest => (t("Sin identificar", "Unidentified"), [t("Windows, tus archivos y datos", "Windows, your files and"), t("de aplicaciones.", "application data.")]),
+            Kind::Free => (t("Espacio libre", "Free space"), [t("Disponible en este disco.", "Available on this drive."), ""]),
         };
-        pen.text(&block.name, &self.title, rect(x, FILES_TOP, SIDE, 30.0), &pen.ink);
+        pen.text(lang::name(&block.name), &self.title, rect(x, FILES_TOP, SIDE, 30.0), &pen.ink);
         pen.text(kind, &self.body, rect(x, FILES_TOP + 34.0, SIDE, 20.0), &pen.dim);
         pen.text(&system::bytes_text(block.bytes), &self.big, rect(x, FILES_TOP + 56.0, SIDE, 54.0), &pen.accent);
         let part = block.bytes as f64 * 100.0 / total.max(1) as f64;
-        pen.text(&format!("{} % del disco", format!("{part:.1}").replace('.', ",")), &self.body, rect(x, FILES_TOP + 110.0, SIDE, 20.0), &pen.ink);
+        let number = format!("{part:.1}");
+        let share = tf!("{} % del disco", "{}% of the drive", if lang::english() { number } else { number.replace('.', ",") });
+        pen.text(&share, &self.body, rect(x, FILES_TOP + 110.0, SIDE, 20.0), &pen.ink);
         for (n, line) in detail.iter().enumerate() {
             pen.text(line, &self.body, rect(x, FILES_TOP + 132.0 + n as f32 * 18.0, SIDE, 18.0), &pen.dim);
         }
         for (i, label) in self.block_buttons().iter().enumerate() {
-            pen.button(label, &self.center, side_button(i, width), i == 0);
+            pen.button(lang::name(label), &self.center, side_button(i, width), i == 0);
         }
         Ok(())
     }
@@ -547,10 +549,10 @@ impl App {
                 }
             }
             pen.text(&game.name, &self.body, rect(50.0, y + 9.0, width - 202.0, 20.0), &pen.ink);
-            pen.text(&game.platform, &self.body, rect(width - 142.0, y + 9.0, 130.0, 20.0), &pen.dim);
+            pen.text(lang::name(&game.platform), &self.body, rect(width - 142.0, y + 9.0, 130.0, 20.0), &pen.dim);
         }
         if self.shown.is_empty() {
-            pen.text("Nada con ese nombre.", &self.body, rect(14.0, MINI_TOP + 8.0, width - 28.0, 20.0), &pen.dim);
+            pen.text(t("Nada con ese nombre.", "Nothing with that name."), &self.body, rect(14.0, MINI_TOP + 8.0, width - 28.0, 20.0), &pen.dim);
         }
     }
 
@@ -561,7 +563,7 @@ impl App {
             pen.target.FillRectangle(&search, &pen.fill);
             pen.target.DrawRectangle(&search, &pen.accent, 1.0, None);
         }
-        let (text, brush) = if self.query.is_empty() { ("¿Qué quieres abrir?", &pen.dim) } else { (self.query.as_str(), &pen.ink) };
+        let (text, brush) = if self.query.is_empty() { (t("¿Qué quieres abrir?", "What do you want to open?"), &pen.dim) } else { (self.query.as_str(), &pen.ink) };
         pen.text(text, &self.title, rect(24.0, 23.0, width - 48.0, 30.0), brush);
     }
 
@@ -572,19 +574,19 @@ impl App {
         let margin = footer_margin(self.view);
         let chips_x = chip(0, width, height, margin).left;
         let free = if self.view == View::Mini {
-            format!("{} libres", system::bytes_text(self.disks.iter().map(|d| d.1).sum()))
+            tf!("{} libres", "{} free", system::bytes_text(self.disks.iter().map(|d| d.1).sum()))
         } else {
-            self.disks.iter().map(|d| format!("{} {} libres", d.0, system::bytes_text(d.1))).collect::<Vec<_>>().join("     ")
+            self.disks.iter().map(|d| tf!("{} {} libres", "{} {} free", d.0, system::bytes_text(d.1))).collect::<Vec<_>>().join("     ")
         };
         // En Mini no cabe la frase entera.
         let mini = self.view == View::Mini;
         let notice = match &self.update {
             Update::None => None,
-            Update::Available(v) if mini => Some(format!("Actualizar a {v}")),
-            Update::Available(v) => Some(format!("Nueva versión {v} · Actualizar")),
-            Update::Downloading(_) => Some("Descargando…".to_string()),
-            Update::Failed(..) if mini => Some("Falló · Reintentar".to_string()),
-            Update::Failed(_, why) => Some(format!("{why} Clic para reintentar")),
+            Update::Available(v) if mini => Some(tf!("Actualizar a {v}", "Update to {v}")),
+            Update::Available(v) => Some(tf!("Nueva versión {v} · Actualizar", "New version {v} · Update")),
+            Update::Downloading(_) => Some(t("Descargando…", "Downloading…").to_string()),
+            Update::Failed(..) if mini => Some(t("Falló · Reintentar", "Failed · Retry").to_string()),
+            Update::Failed(_, why) => Some(tf!("{why} Clic para reintentar", "{why} Click to retry")),
         };
         let area = rect(margin, height + 10.0, chips_x - margin - 10.0, 20.0);
         match &notice {
@@ -597,7 +599,7 @@ impl App {
             if on {
                 unsafe { pen.target.DrawRectangle(&r, &pen.accent, 1.0, None) };
             }
-            pen.text(label, &self.center, r, if on { &pen.ink } else { &pen.dim });
+            pen.text(lang::name(label), &self.center, r, if on { &pen.ink } else { &pen.dim });
         }
     }
 

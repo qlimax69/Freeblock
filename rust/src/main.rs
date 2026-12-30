@@ -2,6 +2,8 @@
 mod dialog;
 mod files_view;
 mod games;
+mod help;
+mod lang;
 mod install;
 mod interfaces;
 mod treemap;
@@ -15,6 +17,7 @@ mod theme;
 mod update;
 
 use games::{Game, Program};
+use lang::{t, tf};
 use interfaces::{Ui, Pen, FOOTER, MINI_ROW, MINI_TOP, TAB_GAP};
 use std::cell::RefCell;
 use files_view::{Button, Row};
@@ -50,10 +53,16 @@ const CLEAN_H: f32 = 76.0;
 /// Donde empiezan las filas en las vistas con barra de botones.
 const FILES_TOP: f32 = 124.0;
 const BUTTON_W: f32 = 132.0;
-const TABS: [(&str, View); 7] = [
-    ("Juegos", View::Games), ("Programas", View::Programs), ("Limpieza", View::Clean), ("Archivos", View::Files),
-    ("Duplicados", View::Copies), ("Arranque", View::Startup), ("Ajustes", View::Settings),
+const TABS: [(lang::Text, View); 8] = [
+    (["Juegos", "Games"], View::Games), (["Programas", "Programs"], View::Programs), (["Limpieza", "Cleanup"], View::Clean),
+    (["Archivos", "Files"], View::Files), (["Duplicados", "Duplicates"], View::Copies), (["Arranque", "Startup"], View::Startup),
+    (["Ajustes", "Settings"], View::Settings), (["Ayuda", "Help"], View::Help),
 ];
+/// Filas de Ajustes, después de los temas.
+const AUTOSTART: usize = PALETTES.len();
+const TRAY: usize = AUTOSTART + 1;
+const LANGUAGE: usize = TRAY + 1;
+const UPDATES: usize = LANGUAGE + 1;
 const WM_DONE: u32 = WM_APP + 1;
 
 fn color(hex: u32) -> D2D1_COLOR_F {
@@ -97,6 +106,14 @@ fn tool_button(i: usize) -> D2D_RECT_F {
     rect(PAD + i as f32 * (BUTTON_W + 8.0), 82.0, BUTTON_W, 30.0)
 }
 
+fn language_button(n: usize, y: f32) -> D2D_RECT_F {
+    rect(PAD + 340.0 + n as f32 * 108.0, y + 11.0, 100.0, 30.0)
+}
+
+fn update_button(y: f32) -> D2D_RECT_F {
+    rect(PAD + 340.0, y + 11.0, 208.0, 30.0)
+}
+
 fn check_box(y: f32) -> D2D_RECT_F {
     rect(PAD + 4.0, y + 17.0, 18.0, 18.0)
 }
@@ -120,6 +137,7 @@ enum View {
     Copies,
     Startup,
     Settings,
+    Help,
     Map,
     Mini,
 }
@@ -159,7 +177,8 @@ enum Update {
 
 /// Resultado de un trabajo en segundo plano.
 enum Done {
-    Checked(Option<String>),
+    /// `Err`: no se ha podido preguntar.
+    Checked(std::result::Result<Option<String>, ()>),
     Installed(std::result::Result<(), &'static str>),
     Measured(Vec<system::Target>),
     Cleaned(Option<u64>),
@@ -215,6 +234,9 @@ struct App {
     update: Update,
     /// Minutos desde que se miró si hay versión nueva.
     unchecked: u32,
+    /// Qué decir en Ajustes sobre la última comprobación.
+    check: Option<lang::Text>,
+    wrap: IDWriteTextFormat,
 }
 
 impl App {
@@ -266,6 +288,12 @@ impl App {
                 list: !library::cover_view(),
                 update: Update::None,
                 unchecked: 0,
+                check: None,
+                wrap: {
+                    let wrap = format(14.0, DWRITE_FONT_WEIGHT_NORMAL)?;
+                    wrap.SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP)?;
+                    wrap
+                },
                 title: format(20.0, DWRITE_FONT_WEIGHT_SEMI_BOLD)?,
                 body: format(14.0, DWRITE_FONT_WEIGHT_NORMAL)?,
                 center,
@@ -298,9 +326,29 @@ impl App {
             View::Clean => (self.targets.len(), 1),
             View::Files | View::Copies => (self.files.rows.len(), 1),
             View::Startup => (self.startup.len(), 1),
-            // Los temas y, al final, el arranque con Windows y la bandeja.
-            View::Settings => (PALETTES.len() + 2, 1),
+            // Los temas y, al final, arranque, bandeja, idioma y actualizaciones.
+            View::Settings => (UPDATES + 1, 1),
+            View::Help => (0, 1),
         }
+    }
+
+    /// Los párrafos de Ayuda ajustados a este ancho (con si son título) y su alto total.
+    fn help(&self, width: f32) -> (Vec<((IDWriteTextLayout, bool), f32)>, f32) {
+        let room = (width - 2.0 * PAD).min(820.0);
+        let (mut out, mut y) = (Vec::new(), 0.0);
+        for (title, body) in help::SECTIONS {
+            for (text, format, heading) in [(lang::pick(title), &self.title, true), (lang::pick(body), &self.wrap, false)] {
+                let wide: Vec<u16> = text.encode_utf16().collect();
+                let mut m = DWRITE_TEXT_METRICS::default();
+                unsafe {
+                    let Ok(layout) = self.write.CreateTextLayout(&wide, format, room, 2000.0) else { continue };
+                    let _ = layout.GetMetrics(&mut m);
+                    out.push(((layout, heading), y));
+                }
+                y += m.height + if heading { 6.0 } else { 20.0 };
+            }
+        }
+        (out, y)
     }
 
     fn top(&self) -> f32 {
@@ -318,7 +366,7 @@ impl App {
             View::Games => CELL_H,
             View::Programs => ROW_H,
             View::Clean => CLEAN_H,
-            View::Files | View::Copies | View::Startup | View::Settings | View::Map => ROW_H,
+            View::Files | View::Copies | View::Startup | View::Settings | View::Help | View::Map => ROW_H,
             View::Mini => MINI_ROW,
         }
     }
@@ -330,6 +378,8 @@ impl App {
             2.0 * PAD + count as f32 * 164.0 - width
         } else if self.view == View::Map {
             0.0
+        } else if self.view == View::Help {
+            HEADER + self.help(width).1 - height
         } else {
             self.top() + count.div_ceil(cols) as f32 * self.row_height() - height
         }
@@ -341,7 +391,9 @@ impl App {
     fn reveal(&mut self, hwnd: HWND) {
         let (width, height, _) = App::size(hwnd);
         let (_, cols) = self.layout(width);
-        if self.console_home() {
+        if self.view == View::Help {
+            // Es texto: no hay nada elegido que seguir.
+        } else if self.console_home() {
             let x = self.selected as f32 * 164.0;
             self.scroll = self.scroll.min(x).max(x + 150.0 + 2.0 * PAD - width);
         } else {
@@ -360,7 +412,7 @@ impl App {
         self.shown = match self.view {
             View::Programs => (0..self.programs.len()).filter(|&i| found(&self.programs[i].item.name, &self.programs[i].publisher)).collect(),
             View::Mini => self.mini_matches(),
-            _ => (0..self.games.len()).filter(|&i| found(&self.games[i].name, &self.games[i].platform)).collect(),
+            _ => (0..self.games.len()).filter(|&i| found(&self.games[i].name, lang::name(&self.games[i].platform))).collect(),
         };
         self.selected = 0;
         self.scroll = 0.0;
@@ -379,6 +431,7 @@ impl App {
         self.view = view;
         self.query.clear();
         self.message.clear();
+        self.check = None;
         // Cada vista suelta las imágenes de las otras.
         self.covers.iter_mut().for_each(|c| *c = None);
         self.icons.iter_mut().for_each(|c| *c = None);
@@ -455,7 +508,7 @@ impl App {
                 *p = text;
             }
         };
-        say("Preparando…".into());
+        say(t("Preparando…", "Preparing…").into());
         let known = self.files.files.clone().filter(|_| compare);
         let fresh = known.is_none();
         let targets = match self.files.place {
@@ -470,7 +523,7 @@ impl App {
             let mut folders = Vec::new();
             let files = known.unwrap_or_else(|| {
                 let (mut files, found) = scan::scan(&targets, min, &cancel, |seen, big, dir| {
-                    say(format!("{seen} archivos revisados, {big} pesados · {}", dir.display()))
+                    say(tf!("{seen} archivos revisados, {big} pesados · {}", "{seen} files checked, {big} large · {}", dir.display()))
                 });
                 installed.extend(games::programs(&games).into_iter().map(|p| (p.item.location, p.item.name)));
                 scan::mark_owners(&mut files, &installed, &scan::user_folders());
@@ -482,7 +535,7 @@ impl App {
                 return Done::Scanned { files, folders, stopped };
             }
             let candidates = files.iter().filter(|f| f.owner.is_none()).cloned().collect();
-            let copies = scan::duplicates(candidates, &cancel, |path| say(format!("Comparando · {}", path.display())));
+            let copies = scan::duplicates(candidates, &cancel, |path| say(tf!("Comparando · {}", "Comparing · {}", path.display())));
             // Primero llega la lista de archivos, para que Archivos también la tenga.
             let found = (!cancel.load(Ordering::Relaxed)).then_some(copies);
             Done::Compared { found: found.map(|c| (files, c)), folders: fresh.then_some(folders) }
@@ -498,8 +551,13 @@ impl App {
         while let Ok(done) = self.done.1.try_recv() {
             match done {
                 Done::Checked(found) => {
+                    self.check = Some(match &found {
+                        Ok(Some(_)) => ["", ""],
+                        Ok(None) => ["Tienes la última versión.", "You have the latest version."],
+                        Err(()) => ["No se pudo comprobar.", "Could not check."],
+                    });
                     // Mientras se descarga no se toca.
-                    if let (Some(version), false) = (found, matches!(self.update, Update::Downloading(_))) {
+                    if let (Ok(Some(version)), false) = (found, matches!(self.update, Update::Downloading(_))) {
                         self.update = Update::Available(version);
                     }
                 }
@@ -519,8 +577,8 @@ impl App {
                 Done::Cleaned(freed) => {
                     self.refresh_disks();
                     self.message = match freed {
-                        Some(n) => format!("{} liberados. Lo que quede estaba en uso o es reciente.", system::bytes_text(n)),
-                        None => "Windows no pudo vaciar la Papelera.".into(),
+                        Some(n) => tf!("{} liberados. Lo que quede estaba en uso o es reciente.", "{} freed. Whatever is left was in use or is recent.", system::bytes_text(n)),
+                        None => t("Windows no pudo vaciar la Papelera.", "Windows could not empty the Recycle Bin.").into(),
                     };
                     self.measure(hwnd);
                 }
@@ -533,7 +591,7 @@ impl App {
                     self.files.marked_copies.clear();
                     self.files.category = None;
                     if stopped {
-                        self.files.message = "Análisis detenido: la lista está incompleta.".into();
+                        self.files.message = t("Análisis detenido: la lista está incompleta.", "Scan stopped: the list is incomplete.").into();
                     }
                     self.refresh_files();
                     if self.view == View::Map {
@@ -552,7 +610,7 @@ impl App {
                             self.files.copies = Some(copies);
                             self.files.marked_copies.clear();
                         }
-                        None => self.files.message = "Comparación detenida.".into(),
+                        None => self.files.message = t("Comparación detenida.", "Comparison stopped.").into(),
                     }
                     self.refresh_files();
                 }
@@ -585,39 +643,57 @@ impl App {
         None
     }
 
+    fn set_language(&mut self, english: bool) {
+        lang::set(english);
+        self.message.clear();
+        if let Err(e) = library::set_english(english) {
+            self.message = tf!("No se pudo guardar el idioma: {e}", "Could not save the language: {e}");
+        }
+    }
+
     /// Interruptor de arranque o ajuste elegido.
-    fn pick(&mut self, position: usize) {
+    fn pick(&mut self, hwnd: HWND, position: usize) -> Option<Action> {
         self.message.clear();
         match self.view {
             View::Startup => {
-                let Some(item) = self.startup.get_mut(position) else { return };
+                let item = self.startup.get_mut(position)?;
                 if let Err(e) = startup::set_enabled(item, !item.enabled) {
                     self.message = if e.kind() == std::io::ErrorKind::PermissionDenied {
-                        format!("{} afecta a todos los usuarios: abre Freeblock como administrador.", item.name)
+                        tf!("{} afecta a todos los usuarios: abre Freeblock como administrador.", "{} affects all users: run Freeblock as administrator.", item.name)
                     } else {
-                        format!("No se pudo cambiar {}: {e}", item.name)
+                        tf!("No se pudo cambiar {}: {e}", "Could not change {}: {e}", item.name)
                     };
                 }
             }
             View::Settings if position < PALETTES.len() => {
                 self.palette = position;
                 if let Err(e) = library::set_palette(PALETTES[position].key) {
-                    self.message = format!("No se pudo guardar el tema: {e}");
+                    self.message = tf!("No se pudo guardar el tema: {e}", "Could not save the theme: {e}");
                 }
             }
-            View::Settings if position == PALETTES.len() => {
+            View::Settings if position == AUTOSTART => {
                 let done = std::env::current_exe().and_then(|exe| startup::set_starts_with_windows(&exe, !self.autostart));
                 if let Err(e) = done {
-                    self.message = format!("No se pudo cambiar el arranque: {e}");
+                    self.message = tf!("No se pudo cambiar el arranque: {e}", "Could not change the startup setting: {e}");
                 }
                 self.autostart = startup::starts_with_windows();
             }
+            View::Settings if position == LANGUAGE => self.set_language(!lang::english()),
+            View::Settings if position == UPDATES => match &self.update {
+                Update::Available(v) | Update::Failed(v, _) => return Some(Action::Update(v.clone())),
+                Update::Downloading(_) => {}
+                Update::None => {
+                    self.check = Some(["Comprobando…", "Checking…"]);
+                    self.check_update(hwnd);
+                }
+            },
             View::Settings => match library::set_close_to_tray(!self.close_to_tray) {
                 Ok(()) => self.close_to_tray = !self.close_to_tray,
-                Err(e) => self.message = format!("No se pudo guardar el ajuste: {e}"),
+                Err(e) => self.message = tf!("No se pudo guardar el ajuste: {e}", "Could not save the setting: {e}"),
             },
             _ => {}
         }
+        None
     }
 
     fn reveal_file(&self, position: usize) -> Option<Action> {
@@ -680,7 +756,7 @@ impl App {
         let Some(&i) = self.shown.get(position) else { return };
         let favorite = !self.games[i].favorite;
         if let Err(e) = library::set_favorite(&self.games[i].id(), favorite) {
-            warn(hwnd, &format!("No se pudo guardar el favorito: {e}"));
+            warn(hwnd, &tf!("No se pudo guardar el favorito: {e}", "Could not save the favourite: {e}"));
             return;
         }
         self.games[i].favorite = favorite;
@@ -746,6 +822,7 @@ impl App {
             View::Clean => (!self.busy && position < self.targets.len()).then_some(Action::Clean(position)),
             View::Files | View::Copies => self.reveal_file(position),
             View::Startup | View::Settings => None, // se resuelven con `pick`
+            View::Help => None,
             View::Map => None,                      // con los botones del panel lateral
             View::Mini => self.open_mini(position),
         }
@@ -763,7 +840,7 @@ impl App {
         self.scroll = 0.0;
         self.reveal(hwnd);
         if let Err(e) = library::set_cover_view(!self.list) {
-            warn(hwnd, &format!("No se pudo guardar la vista: {e}"));
+            warn(hwnd, &tf!("No se pudo guardar la vista: {e}", "Could not save the view: {e}"));
         }
     }
 
@@ -878,16 +955,16 @@ impl App {
                         let platform_x = width - PAD - 620.0;
                         let name = if game.favorite { format!("★ {}", game.name) } else { game.name.clone() };
                         text(&name, &self.body, rect(PAD + 48.0, y + 16.0, platform_x - PAD - 60.0, 20.0), &ink);
-                        text(&game.platform, &self.body, rect(platform_x, y + 16.0, 130.0, 20.0), &dim);
+                        text(lang::name(&game.platform), &self.body, rect(platform_x, y + 16.0, 130.0, 20.0), &dim);
                         let size = if game.size == 0 { "—".to_string() } else { system::bytes_text(game.size) };
                         text(&size, &self.body, rect(platform_x + 138.0, y + 16.0, 72.0, 20.0), &ink);
                         text(&library::usage(game.minutes, game.last_played.as_deref(), &today), &self.body, rect(platform_x + 214.0, y + 16.0, 168.0, 20.0), &dim);
                         if game.manual {
                             target.DrawRectangle(&folder_button(width, y), &dim, 1.0, None);
-                            text("Quitar", &self.center, folder_button(width, y), &ink);
+                            text(t("Quitar", "Remove"), &self.center, folder_button(width, y), &ink);
                         }
                         target.DrawRectangle(&main_button(width, y), &accent, 1.0, None);
-                        text("Jugar", &self.center, main_button(width, y), &ink);
+                        text(t("Jugar", "Play"), &self.center, main_button(width, y), &ink);
                     }
                 }
                 View::Games => {
@@ -922,7 +999,7 @@ impl App {
                             text("★", &self.center, rect(x + CARD_W - 30.0, y + 6.0, 24.0, 24.0), &accent);
                         }
                         text(&game.name, &self.body, rect(x, y + CARD_H + 8.0, CARD_W, 20.0), &ink);
-                        text(&game.platform, &self.body, rect(x, y + CARD_H + 27.0, CARD_W, 20.0), &dim);
+                        text(lang::name(&game.platform), &self.body, rect(x, y + CARD_H + 27.0, CARD_W, 20.0), &dim);
                         text(&library::usage(game.minutes, game.last_played.as_deref(), &today), &self.body, rect(x, y + CARD_H + 46.0, CARD_W, 20.0), &dim);
                     }
                 }
@@ -953,10 +1030,10 @@ impl App {
                         text(&size, &self.body, rect(size_x, y + 16.0, 90.0, 20.0), &ink);
                         if !p.item.location.is_empty() {
                             target.DrawRectangle(&folder_button(width, y), &dim, 1.0, None);
-                            text("Carpeta", &self.center, folder_button(width, y), &ink);
+                            text(t("Carpeta", "Folder"), &self.center, folder_button(width, y), &ink);
                         }
                         target.DrawRectangle(&main_button(width, y), &accent, 1.0, None);
-                        text("Desinstalar", &self.center, main_button(width, y), &ink);
+                        text(t("Desinstalar", "Uninstall"), &self.center, main_button(width, y), &ink);
                     }
                 }
                 View::Clean => {
@@ -966,13 +1043,13 @@ impl App {
                             target.FillRectangle(&rect(PAD - 8.0, y, width - 2.0 * PAD + 16.0, CLEAN_H - 8.0), &fill);
                         }
                         let size_x = width - PAD - 240.0;
-                        text(t.title, &self.body, rect(PAD, y + 12.0, size_x - PAD - 10.0, 20.0), &ink);
-                        text(t.detail, &self.body, rect(PAD, y + 36.0, size_x - PAD - 10.0, 20.0), &dim);
-                        let size = if self.busy { "Calculando…".to_string() } else { system::bytes_text(t.bytes) };
+                        text(lang::pick(t.title), &self.body, rect(PAD, y + 12.0, size_x - PAD - 10.0, 20.0), &ink);
+                        text(lang::pick(t.detail), &self.body, rect(PAD, y + 36.0, size_x - PAD - 10.0, 20.0), &dim);
+                        let size = if self.busy { lang::t("Calculando…", "Measuring…").to_string() } else { system::bytes_text(t.bytes) };
                         text(&size, &self.body, rect(size_x, y + 24.0, 100.0, 20.0), &ink);
                         let button = main_button(width, y + 8.0);
                         target.DrawRectangle(&button, if self.busy { &dim } else { &accent }, 1.0, None);
-                        text(if t.recycle_bin { "Vaciar" } else { "Limpiar" }, &self.center, button, if self.busy { &dim } else { &ink });
+                        text(if t.recycle_bin { lang::t("Vaciar", "Empty") } else { lang::t("Limpiar", "Clean") }, &self.center, button, if self.busy { &dim } else { &ink });
                     }
                 }
                 View::Files | View::Copies => {
@@ -994,13 +1071,13 @@ impl App {
                             text(&folder.path.display().to_string(), &self.body, rect(PAD, y + 27.0, size_x - PAD - 14.0, 20.0), &dim);
                             text(&system::bytes_text(folder.size), &self.body, rect(size_x, y + 16.0, 100.0, 20.0), &ink);
                             target.DrawRectangle(&main_button(width, y), &dim, 1.0, None);
-                            text("Mostrar", &self.center, main_button(width, y), &ink);
+                            text(t("Mostrar", "Show"), &self.center, main_button(width, y), &ink);
                             continue;
                         }
                         let Some(file) = self.files.file(row) else {
                             if let (Row::Group(g), Some(copies)) = (row, &self.files.copies) {
                                 let group = &copies[g];
-                                let title = format!("{} copias de {} · sobran {}", group.len(), group[0].name(), system::bytes_text(scan::wasted(group)));
+                                let title = tf!("{} copias de {} · sobran {}", "{} copies of {} · {} wasted", group.len(), group[0].name(), system::bytes_text(scan::wasted(group)));
                                 text(&title, &self.body, rect(PAD, y + 22.0, width - 2.0 * PAD, 20.0), &accent);
                             }
                             continue;
@@ -1015,13 +1092,13 @@ impl App {
                         text(&file.name(), &self.body, rect(PAD + 34.0, y + 7.0, name_w, 20.0), if locked { &dim } else { &ink });
                         let folder = file.path.parent().map(|p| p.display().to_string()).unwrap_or_default();
                         let about = match &file.owner {
-                            Some(owner) => format!("Parte de {owner} · {folder}"),
-                            None => format!("{} · {} · {folder}", file.category, file.date),
+                            Some(owner) => tf!("Parte de {owner} · {folder}", "Part of {owner} · {folder}"),
+                            None => format!("{} · {} · {folder}", lang::name(file.category), file.date),
                         };
                         text(&about, &self.body, rect(PAD + 34.0, y + 27.0, name_w, 20.0), &dim);
                         text(&system::bytes_text(file.size), &self.body, rect(size_x, y + 16.0, 100.0, 20.0), &ink);
                         target.DrawRectangle(&main_button(width, y), &dim, 1.0, None);
-                        text("Mostrar", &self.center, main_button(width, y), &ink);
+                        text(t("Mostrar", "Show"), &self.center, main_button(width, y), &ink);
                     }
                 }
                 View::Startup => {
@@ -1036,32 +1113,55 @@ impl App {
                         let name_w = width - 2.0 * PAD - 310.0;
                         text(&item.name, &self.body, rect(PAD, y + 7.0, name_w, 20.0), if item.enabled { &ink } else { &dim });
                         text(&item.command, &self.body, rect(PAD, y + 27.0, name_w, 20.0), &dim);
-                        text(item.source, &self.body, rect(width - PAD - 290.0, y + 16.0, 160.0, 20.0), &dim);
+                        text(lang::name(item.source), &self.body, rect(width - PAD - 290.0, y + 16.0, 160.0, 20.0), &dim);
                         let button = main_button(width, y);
                         target.DrawRectangle(&button, if item.enabled { &accent } else { &dim }, 1.0, None);
-                        text(if item.enabled { "Activado" } else { "Desactivado" }, &self.center, button, &ink);
+                        text(if item.enabled { t("Activado", "Enabled") } else { t("Desactivado", "Disabled") }, &self.center, button, &ink);
                     }
                 }
                 View::Settings => {
-                    for i in 0..PALETTES.len() + 2 {
+                    for i in 0..=UPDATES {
                         let y = HEADER + i as f32 * ROW_H - self.scroll;
                         if i == self.selected {
                             target.FillRectangle(&rect(PAD - 8.0, y, width - 2.0 * PAD + 16.0, ROW_H - 4.0), &fill);
                         }
+                        if i == LANGUAGE {
+                            text("Idioma · Language", &self.body, rect(PAD + 34.0, y + 16.0, 300.0, 20.0), &ink);
+                            for (n, label) in ["Español", "English"].into_iter().enumerate() {
+                                let on = lang::english() == (n == 1);
+                                target.DrawRectangle(&language_button(n, y), if on { &accent } else { &dim }, if on { 2.0 } else { 1.0 }, None);
+                                text(label, &self.center, language_button(n, y), if on { &ink } else { &dim });
+                            }
+                            continue;
+                        }
+                        if i == UPDATES {
+                            text(&tf!("Versión {}", "Version {}", env!("CARGO_PKG_VERSION")), &self.body, rect(PAD + 34.0, y + 16.0, 300.0, 20.0), &ink);
+                            let (label, status) = match &self.update {
+                                Update::Available(v) => (t("Actualizar", "Update"), tf!("Nueva versión {v}.", "New version {v}.")),
+                                Update::Failed(_, why) => (t("Reintentar", "Retry"), why.to_string()),
+                                Update::Downloading(_) => (t("Descargando…", "Downloading…"), String::new()),
+                                Update::None => (t("Buscar actualizaciones", "Check for updates"), self.check.map(lang::pick).unwrap_or_default().to_string()),
+                            };
+                            target.DrawRectangle(&update_button(y), &accent, 1.0, None);
+                            text(label, &self.center, update_button(y), &ink);
+                            let x = update_button(y).right + 14.0;
+                            text(&status, &self.body, rect(x, y + 16.0, width - PAD - x, 20.0), &dim);
+                            continue;
+                        }
                         let check = check_box(y);
                         target.DrawRectangle(&check, &ink, 1.0, None);
-                        let on = match i.checked_sub(PALETTES.len()) {
-                            None => i == self.palette,
-                            Some(0) => self.autostart,
-                            Some(_) => self.close_to_tray,
+                        let on = match i {
+                            AUTOSTART => self.autostart,
+                            TRAY => self.close_to_tray,
+                            _ => i == self.palette,
                         };
                         if on {
                             target.FillRectangle(&rect(check.left + 4.0, check.top + 4.0, 10.0, 10.0), &accent);
                         }
                         let label = match PALETTES.get(i) {
-                            Some(p) => format!("Tema {}", p.label),
-                            None if i == PALETTES.len() => "Iniciar con Windows, en la bandeja".to_string(),
-                            None => "Al cerrar, seguir en la bandeja".to_string(),
+                            Some(p) => tf!("Tema {}", "{} theme", lang::pick(p.label)),
+                            None if i == AUTOSTART => t("Iniciar con Windows, en la bandeja", "Start with Windows, in the tray").to_string(),
+                            None => t("Al cerrar, seguir en la bandeja", "When closed, stay in the tray").to_string(),
                         };
                         text(&label, &self.body, rect(PAD + 34.0, y + 16.0, 300.0, 20.0), &ink);
                         if let Some(p) = PALETTES.get(i) {
@@ -1071,6 +1171,12 @@ impl App {
                                 target.DrawRectangle(&swatch, &dim, 1.0, None);
                             }
                         }
+                    }
+                }
+                View::Help => {
+                    for (layout, y) in self.help(width).0 {
+                        let (layout, heading) = layout;
+                        target.DrawTextLayout(D2D_POINT_2F { x: PAD, y: HEADER + y - self.scroll }, &layout, if heading { &accent } else { &ink }, D2D1_DRAW_TEXT_OPTIONS_NONE);
                     }
                 }
             }
@@ -1094,8 +1200,8 @@ impl App {
             }
             self.paint_footer(&pen, width, height);
             if self.view == View::Games && self.interface != Ui::Console {
-                let toggle = if self.list { "Ver carátulas" } else { "Ver en lista" };
-                for (i, label) in [toggle, "Añadir juego"].iter().enumerate() {
+                let toggle = if self.list { t("Ver carátulas", "Cover view") } else { t("Ver en lista", "List view") };
+                for (i, label) in [toggle, t("Añadir juego", "Add game")].iter().enumerate() {
                     target.DrawRectangle(&tool_button(i), &dim, 1.0, None);
                     text(label, &self.center, tool_button(i), &ink);
                 }
@@ -1123,37 +1229,38 @@ impl App {
             return self.files.summary(self.view == View::Copies);
         }
         if files {
-            return format!("Filtrando por «{}»: {} filas. Esc para borrar.", self.query, self.files.rows.len());
+            return tf!("Filtrando por «{}»: {} filas. Esc para borrar.", "Filtering by “{}”: {} rows. Esc to clear.", self.query, self.files.rows.len());
         }
         if !self.query.is_empty() {
             let total = if self.view == View::Programs { self.programs.len() } else { self.games.len() };
-            return format!("Buscando «{}»: {} de {total}. Esc para borrar.", self.query, self.shown.len());
+            return tf!("Buscando «{}»: {} de {total}. Esc para borrar.", "Searching “{}”: {} of {total}. Esc to clear.", self.query, self.shown.len());
         }
         match self.view {
-            View::Games if self.games.is_empty() => "No he encontrado juegos instalados.".into(),
-            View::Games => format!("{} instalados. Escribe para buscar · doble clic o Intro: jugar · clic derecho: favorito · Ins: añadir", self.games.len()),
+            View::Games if self.games.is_empty() => t("No he encontrado juegos instalados.", "No installed games found.").into(),
+            View::Games => tf!("{} instalados. Escribe para buscar · doble clic o Intro: jugar · clic derecho: favorito · Ins: añadir", "{} installed. Type to search · double click or Enter: play · right click: favourite · Ins: add", self.games.len()),
             View::Programs => {
                 let by = match self.sort {
-                    Sort::Size => "tamaño",
-                    Sort::Date => "fecha",
-                    Sort::Name => "nombre",
+                    Sort::Size => t("tamaño", "size"),
+                    Sort::Date => t("fecha", "date"),
+                    Sort::Name => t("nombre", "name"),
                 };
-                format!("{} programas · por {by} (F2 cambia) · Intro: abrir · Supr: desinstalar · Ctrl+O: carpeta", self.programs.len())
+                tf!("{} programas · por {by} (F2 cambia) · Intro: abrir · Supr: desinstalar · Ctrl+O: carpeta", "{} programs · by {by} (F2 changes) · Enter: open · Del: uninstall · Ctrl+O: folder", self.programs.len())
             }
             View::Clean if !self.message.is_empty() => self.message.clone(),
-            View::Clean if self.busy => "Trabajando…".into(),
+            View::Clean if self.busy => t("Trabajando…", "Working…").into(),
             View::Files | View::Copies => String::new(), // resuelto arriba
             View::Startup | View::Settings if !self.message.is_empty() => self.message.clone(),
             View::Map if !self.message.is_empty() => self.message.clone(),
-            View::Map => "Cada bloque ocupa lo que pesa. Clic para ver qué es, doble clic o Intro para actuar.".into(),
+            View::Map => t("Cada bloque ocupa lo que pesa. Clic para ver qué es, doble clic o Intro para actuar.", "Each block is as big as what it holds. Click to see it, double click or Enter to act.").into(),
             View::Mini => String::new(), // en Mini va la caja de búsqueda
-            View::Startup => format!("{} programas arrancan con Windows · Intro o el botón: activar o desactivar (no se borra nada)", self.startup.len()),
+            View::Startup => tf!("{} programas arrancan con Windows · Intro o el botón: activar o desactivar (no se borra nada)", "{} programs start with Windows · Enter or the button: turn on or off (nothing is deleted)", self.startup.len()),
+            View::Help => t("Qué hace cada cosa. Rueda o flechas para bajar.", "What everything does. Wheel or arrows to scroll.").into(),
             View::Settings => if self.hotkey {
-                "Intro o clic para elegir. Ctrl+Alt+J muestra u oculta la ventana desde cualquier programa.".into()
+                t("Intro o clic para elegir. Ctrl+Alt+J muestra u oculta la ventana desde cualquier programa.", "Enter or click to choose. Ctrl+Alt+J shows or hides the window from any program.").into()
             } else {
-                "Intro o clic para elegir. Otro programa usa Ctrl+Alt+J: ese atajo no funciona ahora.".into()
+                t("Intro o clic para elegir. Otro programa usa Ctrl+Alt+J: ese atajo no funciona ahora.", "Enter or click to choose. Another program uses Ctrl+Alt+J: that shortcut does not work now.").into()
             },
-            View::Clean => format!("Se pueden liberar hasta {}. Intro o el botón para limpiar.", system::bytes_text(self.targets.iter().map(|t| t.bytes).sum())),
+            View::Clean => tf!("Se pueden liberar hasta {}. Intro o el botón para limpiar.", "Up to {} can be freed. Enter or the button to clean.", system::bytes_text(self.targets.iter().map(|t| t.bytes).sum())),
         }
     }
 
@@ -1242,14 +1349,15 @@ impl App {
                         View::Programs if click && inside(folder_button(width, row), x, y) => self.folder(position),
                         View::Clean if click && inside(main_button(width, row + 8.0), x, y) => self.activate(position),
                         View::Games if msg == WM_LBUTTONDBLCLK => self.activate(position),
-                        View::Startup if click && inside(main_button(width, row), x, y) => {
-                            self.pick(position);
+                        View::Startup if click && inside(main_button(width, row), x, y) => self.pick(hwnd, position),
+                        // El idioma solo cambia al pulsar uno de sus dos botones.
+                        View::Settings if click && position == LANGUAGE => {
+                            if let Some(n) = (0..2).find(|&n| inside(language_button(n, row), x, y)) {
+                                self.set_language(n == 1);
+                            }
                             None
                         }
-                        View::Settings if click => {
-                            self.pick(position);
-                            None
-                        }
+                        View::Settings if click => self.pick(hwnd, position),
                         // En programas, el doble clic sobre un botón no abre además el programa.
                         View::Programs if msg == WM_LBUTTONDBLCLK && x < width - PAD - 340.0 => self.activate(position),
                         View::Files | View::Copies if inside(main_button(width, row), x, y) => {
@@ -1264,7 +1372,7 @@ impl App {
                 }
             }
             WM_CHAR => {
-                if matches!(self.view, View::Clean | View::Startup | View::Settings | View::Map) {
+                if matches!(self.view, View::Clean | View::Startup | View::Settings | View::Help | View::Map) {
                     return None;
                 }
                 match char::from_u32(wparam.0 as u32)? {
@@ -1290,11 +1398,17 @@ impl App {
                 let current = tabs.iter().position(|t| t.1 == self.view).unwrap_or(0);
                 match VIRTUAL_KEY(wparam.0 as u16) {
                     VK_TAB if control && self.view != View::Mini => self.show(hwnd, tabs[(current + 1) % tabs.len()].1),
+                    VK_UP if self.view == View::Help => self.scroll -= ROW_H,
+                    VK_DOWN if self.view == View::Help => self.scroll += ROW_H,
                     VK_LEFT => self.selected = self.selected.saturating_sub(1),
                     VK_RIGHT => self.selected = (self.selected + 1).min(last),
                     VK_UP => self.selected = self.selected.saturating_sub(cols),
                     VK_DOWN => self.selected = (self.selected + cols).min(last),
-                    VK_RETURN | VK_SPACE if matches!(self.view, View::Startup | View::Settings) => self.pick(self.selected),
+                    VK_RETURN | VK_SPACE if matches!(self.view, View::Startup | View::Settings) => {
+                        let action = self.pick(hwnd, self.selected);
+                        unsafe { let _ = InvalidateRect(hwnd, None, false); }
+                        return action;
+                    }
                     VK_RETURN => return self.activate(self.selected),
                     VK_D if control && self.view == View::Games => self.toggle_favorite(hwnd, self.selected),
                     VK_O if control && self.view == View::Programs => return self.folder(self.selected),
@@ -1347,7 +1461,7 @@ fn open(hwnd: HWND, target: &str, args: &str) -> bool {
 }
 
 fn confirm(hwnd: HWND, message: &str, yes: &str) -> bool {
-    let question = dialog::Dialog { title: "Freeblock", message, yes, no: Some("Cancelar"), checks: &[], danger: true };
+    let question = dialog::Dialog { title: "Freeblock", message, yes, no: Some(t("Cancelar", "Cancel")), checks: &[], danger: true };
     dialog::open(hwnd, &question).is_some()
 }
 
@@ -1362,12 +1476,12 @@ fn perform(hwnd: HWND, action: Action) {
                 with_app(|app| app.launched(hwnd, index));
                 minimize_mini(hwnd);
             } else {
-                warn(hwnd, "No se pudo iniciar el juego.");
+                warn(hwnd, t("No se pudo iniciar el juego.", "The game could not be started."));
             }
         }
         Action::Open { target, args } => {
             if !open(hwnd, &target, &args) {
-                warn(hwnd, "No sé cómo abrir este programa.");
+                warn(hwnd, t("No sé cómo abrir este programa.", "I don't know how to open this program."));
             } else {
                 minimize_mini(hwnd);
             }
@@ -1378,43 +1492,44 @@ fn perform(hwnd: HWND, action: Action) {
         Action::Resize { from } => resize(hwnd, from),
         Action::AddGame => add_game(hwnd),
         Action::Update(version) => {
-            if confirm(hwnd, &format!("¿Actualizar a Freeblock {version}?\n\nSe descargará de GitHub, se comprobará su firma y se abrirá el instalador."), "Actualizar") {
+            if confirm(hwnd, &tf!("¿Actualizar a Freeblock {version}?\n\nSe descargará de GitHub, se comprobará su firma y se abrirá el instalador.", "Update to Freeblock {version}?\n\nIt will be downloaded from GitHub, its signature checked and the installer opened."), t("Actualizar", "Update")) {
                 with_app(|app| app.download_update(hwnd, version));
             }
         }
         Action::RemoveGame { name, exe } => {
-            if confirm(hwnd, &format!("¿Quitar {name} de la lista?\n\nLo añadiste a mano, así que solo se quita de aquí. El juego sigue en tu PC."), "Quitar") {
+            if confirm(hwnd, &tf!("¿Quitar {name} de la lista?\n\nLo añadiste a mano, así que solo se quita de aquí. El juego sigue en tu PC.", "Remove {name} from the list?\n\nYou added it by hand, so it is only removed from here. The game stays on your PC."), t("Quitar", "Remove")) {
                 match library::remove_manual(&exe) {
                     Ok(()) => {
                         with_app(|app| app.reload(hwnd));
                     }
-                    Err(e) => warn(hwnd, &format!("No se pudo quitar: {e}")),
+                    Err(e) => warn(hwnd, &tf!("No se pudo quitar: {e}", "Could not remove it: {e}")),
                 }
             }
         }
         Action::Reveal(dir) => {
             if !std::path::Path::new(&dir).is_dir() || !open(hwnd, &dir, "") {
-                warn(hwnd, "No se pudo abrir la carpeta.");
+                warn(hwnd, t("No se pudo abrir la carpeta.", "The folder could not be opened."));
             }
         }
         Action::Uninstall { name, size, command } => {
-            let frees = if size > 0 { format!(" Libera {}.", system::bytes_text(size)) } else { String::new() };
-            if confirm(hwnd, &format!("¿Desinstalar {name}?\n\nSe abrirá su desinstalador.{frees}"), "Abrir desinstalador") {
+            let frees = if size > 0 { tf!(" Libera {}.", " Frees {}.", system::bytes_text(size)) } else { String::new() };
+            if confirm(hwnd, &tf!("¿Desinstalar {name}?\n\nSe abrirá su desinstalador.{frees}", "Uninstall {name}?\n\nIts uninstaller will open.{frees}"), t("Abrir desinstalador", "Open uninstaller")) {
                 let (program, args) = system::uninstall_command(&command);
                 if !open(hwnd, &program, &args) {
-                    warn(hwnd, "No se pudo abrir el desinstalador.");
+                    warn(hwnd, t("No se pudo abrir el desinstalador.", "The uninstaller could not be opened."));
                 }
             }
         }
         Action::Clean(i) => {
             let Some(Some(t)) = with_app(|app| app.targets.get(i).cloned()) else { return };
             if t.bytes == 0 {
-                with_app(|app| app.message = "No hay nada que limpiar ahí.".into());
-            } else if confirm(hwnd, &format!("¿{} {} ({})?\n\n{}", if t.recycle_bin { "Vaciar la" } else { "Limpiar" },
-                if t.recycle_bin { "Papelera".to_string() } else { t.title.to_lowercase() }, system::bytes_text(t.bytes), t.detail), if t.recycle_bin { "Vaciar" } else { "Limpiar" }) {
+                with_app(|app| app.message = lang::t("No hay nada que limpiar ahí.", "There is nothing to clean there.").into());
+            } else if confirm(hwnd, &format!("{} ({})?\n\n{}",
+                if t.recycle_bin { lang::t("¿Vaciar la Papelera", "Empty the Recycle Bin").to_string() } else { tf!("¿Limpiar {}", "Clean {}", lang::pick(t.title).to_lowercase()) },
+                system::bytes_text(t.bytes), lang::pick(t.detail)), if t.recycle_bin { lang::t("Vaciar", "Empty") } else { lang::t("Limpiar", "Clean") }) {
                 with_app(|app| {
                     if !app.busy {
-                        app.message = "Limpiando…".into();
+                        app.message = lang::t("Limpiando…", "Cleaning…").into();
                         app.busy = true;
                         app.background(hwnd, move || Done::Cleaned(system::clean(&t)));
                     }
@@ -1436,18 +1551,18 @@ fn perform(hwnd: HWND, action: Action) {
             };
             let what = match paths.as_slice() {
                 [one] => one.file_name().unwrap_or_default().to_string_lossy().into_owned(),
-                many => format!("{} archivos", many.len()),
+                many => tf!("{} archivos", "{} files", many.len()),
             };
-            let question = format!("¿Enviar {what} a la Papelera?\n\n{}. Podrás restaurarlos desde la Papelera; el espacio se libera al vaciarla. \
-                Si alguno no cabe, Windows te preguntará antes de borrarlo.", system::bytes_text(size));
-            if confirm(hwnd, &question, "Enviar a la Papelera") {
+            let question = tf!("¿Enviar {what} a la Papelera?\n\n{}. Podrás restaurarlos desde la Papelera; el espacio se libera al vaciarla. Si alguno no cabe, Windows te preguntará antes de borrarlo.",
+                "Send {what} to the Recycle Bin?\n\n{}. You can restore them from the Recycle Bin; the space is freed when you empty it. If one does not fit, Windows will ask before deleting it.", system::bytes_text(size));
+            if confirm(hwnd, &question, t("Enviar a la Papelera", "Send to Recycle Bin")) {
                 let failed = scan::recycle(hwnd, &paths);
                 let gone = paths.iter().filter(|p| !p.exists()).cloned().collect();
                 with_app(|app| {
                     app.files.forget(&gone);
-                    app.files.message = format!("{} en la Papelera.", paths.len() - failed);
+                    app.files.message = tf!("{} en la Papelera.", "{} in the Recycle Bin.", paths.len() - failed);
                     if failed > 0 {
-                        app.files.message += &format!(" {failed} no se pudieron mover: en uso o protegidos.");
+                        app.files.message += &tf!(" {failed} no se pudieron mover: en uso o protegidos.", " {failed} could not be moved: in use or protected.");
                     }
                     if duplicates == (app.view == View::Copies) {
                         app.refilter();
@@ -1460,18 +1575,18 @@ fn perform(hwnd: HWND, action: Action) {
 }
 
 fn warn(hwnd: HWND, message: &str) {
-    dialog::open(hwnd, &dialog::Dialog { title: "Freeblock", message, yes: "Aceptar", no: None, checks: &[], danger: false });
+    dialog::open(hwnd, &dialog::Dialog { title: "Freeblock", message, yes: t("Aceptar", "OK"), no: None, checks: &[], danger: false });
 }
 
 fn add_game(hwnd: HWND) {
     let Some(path) = manual::pick_exe(hwnd) else { return };
     let exe = path.to_string_lossy().into_owned();
     if with_app(|app| app.games.iter().any(|g| g.target.eq_ignore_ascii_case(&exe))) == Some(true) {
-        warn(hwnd, "Ese juego ya está en la lista.");
+        warn(hwnd, t("Ese juego ya está en la lista.", "That game is already on the list."));
         return;
     }
     if let Err(e) = library::add_manual(&manual::name_of(&path), &exe) {
-        warn(hwnd, &format!("No se pudo añadir el juego: {e}"));
+        warn(hwnd, &tf!("No se pudo añadir el juego: {e}", "Could not add the game: {e}"));
         return;
     }
     with_app(|app| {
@@ -1591,6 +1706,7 @@ fn main() -> Result<()> {
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)?;
         CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+        lang::set(library::english());
         let has = |flag: &str| std::env::args().any(|a| a == flag);
         let silent = has("--silencioso");
         if has("--desinstalar") {

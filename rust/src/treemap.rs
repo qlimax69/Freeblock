@@ -33,7 +33,7 @@ pub fn blocks(known: Vec<Block>, total: u64, free: u64) -> Vec<Block> {
     let (mut out, small): (Vec<Block>, Vec<Block>) =
         known.into_iter().filter(|b| b.bytes > 0).partition(|b| b.kind == Kind::Files || b.bytes >= total / 400);
     if !small.is_empty() {
-        out.push(other(format!("Otros {} juegos y programas", small.len()), Kind::Program, small.iter().map(|b| b.bytes).sum()));
+        out.push(other(crate::lang::tf!("Otros {} juegos y programas", "{} other games and programs", small.len()), Kind::Program, small.iter().map(|b| b.bytes).sum()));
     }
     let used = total.saturating_sub(free);
     let rest = used.saturating_sub(out.iter().map(|b| b.bytes).sum());

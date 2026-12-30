@@ -1,4 +1,5 @@
 //! Actualizaciones desde las Releases de GitHub. Solo se ejecuta lo firmado con la clave de `publicar.ps1`.
+use crate::lang::t;
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::Command;
@@ -35,10 +36,10 @@ fn download(url: &str) -> Option<Vec<u8>> {
     out.status.success().then_some(out.stdout)
 }
 
-/// La versión publicada, si es posterior a esta. Sin conexión o sin publicaciones, nada.
-pub fn check() -> Option<String> {
-    let text = download(&format!("{RELEASES}/latest/download/version.txt"))?;
-    newer(std::str::from_utf8(&text).ok()?, env!("CARGO_PKG_VERSION"))
+/// La versión publicada, si es posterior a esta. `Err` si no se ha podido preguntar.
+pub fn check() -> Result<Option<String>, ()> {
+    let text = download(&format!("{RELEASES}/latest/download/version.txt")).ok_or(())?;
+    Ok(newer(std::str::from_utf8(&text).map_err(|_| ())?, env!("CARGO_PKG_VERSION")))
 }
 
 fn signed(key: &[u8], data: &[u8], signature: &[u8]) -> bool {
@@ -66,14 +67,14 @@ fn message(version: &str, file: &[u8]) -> Vec<u8> {
 pub fn install(version: &str) -> Result<(), &'static str> {
     let base = format!("{RELEASES}/download/v{version}/Freeblock-Setup.exe");
     let (Some(file), Some(signature)) = (download(&base), download(&format!("{base}.sig"))) else {
-        return Err("No se pudo descargar la actualización.");
+        return Err(t("No se pudo descargar la actualización.", "The update could not be downloaded."));
     };
     if !signed(&unhex(PUBLIC_KEY), &message(version, &file), &signature) {
-        return Err("La firma de la actualización no es válida: no se ha instalado.");
+        return Err(t("La firma de la actualización no es válida: no se ha instalado.", "The update signature is not valid: it was not installed."));
     }
     let path = std::env::temp_dir().join(format!("Freeblock-Setup-{version}.exe"));
-    std::fs::write(&path, &file).map_err(|_| "No se pudo guardar la actualización.")?;
-    Command::new(&path).spawn().map_err(|_| "Windows no ha dejado abrir el instalador.")?;
+    std::fs::write(&path, &file).map_err(|_| t("No se pudo guardar la actualización.", "The update could not be saved."))?;
+    Command::new(&path).spawn().map_err(|_| t("Windows no ha dejado abrir el instalador.", "Windows did not let the installer open."))?;
     Ok(())
 }
 

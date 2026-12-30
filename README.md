@@ -61,7 +61,7 @@ Se cambian con los botones de abajo a la derecha o con el teclado.
 | `Ctrl+3` | **Mapa** | El disco dibujado a escala. |
 | `Ctrl+4` | **Mini** | Una ventana pequeña para buscar y abrir. |
 
-En **Ajustes** puedes elegir entre cinco temas de color, incluido uno de alto contraste.
+En **Ajustes** puedes elegir entre cinco temas de color (incluido uno de alto contraste), cambiar entre español e inglés y buscar actualizaciones. La pestaña **Ayuda** explica qué hace cada cosa.
 
 ## Atajos de teclado
 
@@ -145,6 +145,8 @@ Todo está en `rust\src\`. La ventana se dibuja con Direct2D y DirectWrite, sobr
 | `shell.rs` | Icono de la bandeja y atajo global |
 | `install.rs` | Instalar y desinstalar |
 | `update.rs` | Actualizaciones firmadas |
+| `lang.rs` | Español e inglés |
+| `help.rs` | Textos de la pestaña Ayuda |
 | `theme.rs` | Temas de color |
 
 ## Licencia
