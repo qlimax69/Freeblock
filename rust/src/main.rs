@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod changes;
 mod dialog;
 mod files_view;
 mod games;
@@ -64,6 +65,8 @@ const TRAY: usize = AUTOSTART + 1;
 const LANGUAGE: usize = TRAY + 1;
 const UPDATES: usize = LANGUAGE + 1;
 const WM_DONE: u32 = WM_APP + 1;
+/// La ventana acaba de mostrarse: momento de contar las novedades.
+const WM_NEWS: u32 = WM_APP + 5;
 
 fn color(hex: u32) -> D2D1_COLOR_F {
     let channel = |shift: u32| ((hex >> shift) & 0xFF) as f32 / 255.0;
@@ -236,6 +239,8 @@ struct App {
     unchecked: u32,
     /// Qué decir en Ajustes sobre la última comprobación.
     check: Option<lang::Text>,
+    /// Novedades pendientes de enseñar.
+    news: Option<String>,
     wrap: IDWriteTextFormat,
 }
 
@@ -289,6 +294,7 @@ impl App {
                 update: Update::None,
                 unchecked: 0,
                 check: None,
+                news: None,
                 wrap: {
                     let wrap = format(14.0, DWRITE_FONT_WEIGHT_NORMAL)?;
                     wrap.SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP)?;
@@ -1578,6 +1584,24 @@ fn warn(hwnd: HWND, message: &str) {
     dialog::open(hwnd, &dialog::Dialog { title: "Freeblock", message, yes: t("Aceptar", "OK"), no: None, checks: &[], danger: false });
 }
 
+/// Lo pendiente de contar tras actualizar. En una instalación nueva no hay nada que contar.
+fn pending_news() -> Option<String> {
+    let current = env!("CARGO_PKG_VERSION");
+    let (last, used) = library::last_version();
+    let news = if used { changes::since(last.as_deref(), current) } else { None };
+    if news.is_none() && last.as_deref() != Some(current) {
+        let _ = library::set_last_version(current);
+    }
+    news
+}
+
+fn show_news(hwnd: HWND) {
+    let Some(Some(message)) = with_app(|app| app.news.take()) else { return };
+    dialog::open(hwnd, &dialog::Dialog { title: "Freeblock", message: &message, yes: t("Entendido", "Got it"), no: None, checks: &[], danger: false });
+    // Se apunta al cerrarlo: si la app se cierra antes, vuelve a salir.
+    let _ = library::set_last_version(env!("CARGO_PKG_VERSION"));
+}
+
 fn add_game(hwnd: HWND) {
     let Some(path) = manual::pick_exe(hwnd) else { return };
     let exe = path.to_string_lossy().into_owned();
@@ -1686,6 +1710,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             });
             let _ = ValidateRect(hwnd, None);
         }
+        // Con retraso, para que la ventana ya esté en pantalla. Arrancando en la bandeja no llega.
+        WM_SHOWWINDOW if wparam.0 != 0 => {
+            let _ = PostMessageW(hwnd, WM_NEWS, WPARAM(0), LPARAM(0));
+            return DefWindowProcW(hwnd, msg, wparam, lparam);
+        }
+        WM_NEWS => show_news(hwnd),
         WM_GETMINMAXINFO => {
             // Por debajo de este ancho los botones de las listas se montan sobre el texto.
             let scale = GetDpiForWindow(hwnd) as i32;
@@ -1722,7 +1752,8 @@ fn main() -> Result<()> {
             shell::show_other(other);
             return Ok(());
         }
-        let app = App::new()?;
+        let mut app = App::new()?;
+        app.news = pending_news();
         let interface = app.interface;
         APP.with(|a| *a.borrow_mut() = Some(app));
 

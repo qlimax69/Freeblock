@@ -87,7 +87,7 @@ Los ajustes, favoritos, horas y juegos añadidos se guardan en `%APPDATA%\Freebl
 
 ## Actualizaciones
 
-Cuando se publica una versión, aparece un aviso abajo a la izquierda. Al pulsarlo y confirmar, Freeblock descarga el instalador, comprueba que está firmado con la clave del proyecto y lo abre. Si la firma no coincide, no se ejecuta nada.
+Cuando se publica una versión, aparece un aviso abajo a la izquierda. La primera vez que abres la versión nueva, una ventana cuenta lo que ha cambiado. Al pulsarlo y confirmar, Freeblock descarga el instalador, comprueba que está firmado con la clave del proyecto y lo abre. Si la firma no coincide, no se ejecuta nada.
 
 ## Compilar
 
@@ -121,7 +121,7 @@ windres icono.rc -O coff -o icono.o
 
 ## Publicar una versión
 
-Sube el número de `version` en `rust\Cargo.toml` y ejecuta `rust\publicar.ps1`: compila, firma y deja los archivos en `rust\publicar\`, con la orden para crear la Release. La clave privada está en `%USERPROFILE%\.freeblock\firma.key`; sin ella no se pueden publicar actualizaciones.
+Sube el número de `version` en `rust\Cargo.toml`, escribe las novedades en `rust\src\changes.rs` y ejecuta `rust\publicar.ps1`: compila, firma y deja los archivos en `rust\publicar\`, con la orden para crear la Release. La clave privada está en `%USERPROFILE%\.freeblock\firma.key`; sin ella no se pueden publicar actualizaciones.
 
 Si haces un fork, crea tu propia clave con `publicar.ps1 -NuevaClave` y cambia `PUBLIC_KEY` y `RELEASES` en `update.rs`.
 
@@ -147,6 +147,7 @@ Todo está en `rust\src\`. La ventana se dibuja con Direct2D y DirectWrite, sobr
 | `update.rs` | Actualizaciones firmadas |
 | `lang.rs` | Español e inglés |
 | `help.rs` | Textos de la pestaña Ayuda |
+| `changes.rs` | Novedades de cada versión |
 | `theme.rs` | Temas de color |
 
 ## Licencia

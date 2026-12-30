@@ -14,7 +14,7 @@ fn unhex(s: &str) -> Vec<u8> {
 }
 
 /// "1.2.3" como números; nada más vale, porque acaba en una URL y en un nombre de archivo.
-fn parse(version: &str) -> Option<[u32; 3]> {
+pub(crate) fn parse(version: &str) -> Option<[u32; 3]> {
     let mut parts = version.trim().split('.').map(|p| p.parse().ok());
     let v = [parts.next()??, parts.next()??, parts.next()??];
     parts.next().is_none().then_some(v)

@@ -65,6 +65,19 @@ pub fn set_english(english: bool) -> io::Result<()> {
     })
 }
 
+/// La última versión que se abrió, y si ya había ajustes (no es la primera vez).
+pub fn last_version() -> (Option<String>, bool) {
+    let settings = file().and_then(|f| read(&f).ok());
+    let used = settings.as_ref().is_some_and(|s| !s.is_empty());
+    (settings.and_then(|s| Some(s.get("LastVersion")?.as_str()?.to_string())), used)
+}
+
+pub fn set_last_version(version: &str) -> io::Result<()> {
+    update(|s| {
+        s.insert("LastVersion".into(), json!(version));
+    })
+}
+
 pub fn close_to_tray() -> bool {
     let settings = file().and_then(|f| read(&f).ok()).unwrap_or_default();
     settings.get("CloseToTray").and_then(Value::as_bool).unwrap_or(false)
