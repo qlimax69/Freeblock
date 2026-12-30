@@ -1,4 +1,4 @@
-//! Favoritos, horas y juegos añadidos a mano, en el mismo ajustes.json que la versión en C#.
+//! Favoritos, horas y juegos añadidos a mano, en %APPDATA%\Freeblock\ajustes.json.
 use crate::games::{self, Game};
 use serde_json::{json, Map, Value};
 use std::{fs, io, path::{Path, PathBuf}};

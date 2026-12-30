@@ -1561,7 +1561,7 @@ fn main() -> Result<()> {
             ..Default::default()
         };
         RegisterClassW(&class);
-        let hwnd = CreateWindowExW(Default::default(), class.lpszClassName, w!("Freeblock (Rust)"), WS_OVERLAPPEDWINDOW,
+        let hwnd = CreateWindowExW(Default::default(), class.lpszClassName, w!("Freeblock"), WS_OVERLAPPEDWINDOW,
             CW_USEDEFAULT, CW_USEDEFAULT, 1280, 800, None, None, instance, None)?;
         let scale = GetDpiForWindow(hwnd) as i32;
         if interface == Ui::Mini {

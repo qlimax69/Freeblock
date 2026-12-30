@@ -19,7 +19,7 @@ pub enum Ui {
     Mini,
 }
 
-/// Las claves son las que guarda la versión en C#.
+/// Claves que se guardan en ajustes.json.
 pub const INTERFACES: [(Ui, &str, &str); 4] =
     [(Ui::Panel, "panel", "Panel"), (Ui::Console, "consola", "Consola"), (Ui::Map, "mapa", "Mapa"), (Ui::Mini, "mini", "Mini")];
 

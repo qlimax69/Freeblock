@@ -1,29 +1,26 @@
-Freeblock 2 - Tus juegos y el espacio de tu disco, en Windows 10/11
+Freeblock - Tus juegos y el espacio de tu disco, en Windows 10/11
 ======================================================================
 
 INSTALAR
-  Freeblock-Setup.exe   Instala para tu usuario, sin permisos de administrador.
-                            Se desinstala desde Configuracion > Aplicaciones.
-  Freeblock.exe         Lo mismo sin instalar.
+  rust\Freeblock-Setup.exe   Instala para tu usuario, sin permisos de administrador.
+                             Se desinstala desde Configuracion > Aplicaciones.
+                             (Se genera al compilar; no esta en el repositorio.)
 
-  Los .exe no llevan firma digital. Con Smart App Control activado, Windows puede bloquearlos.
+  El .exe no lleva firma digital. Con Smart App Control activado, Windows puede bloquearlo.
 
 COMPILAR
-  compilar_exe.bat          Usa el compilador que ya trae Windows. No hay que instalar nada.
-  probar.bat                Pruebas automaticas de la logica.
+  rust\compilar.bat          Necesita Rust (toolchain GNU). Genera rust\Freeblock-Setup.exe.
+  cargo test --release       Pruebas, desde la carpeta rust.
 
 INTERFACES
   Ctrl+1 Panel   Ctrl+2 Consola   Ctrl+3 Mapa   Ctrl+4 Mini
-  Ctrl+Alt+J muestra u oculta la ventana. F5 actualiza. Ctrl+F busca.
+  Ctrl+Alt+J muestra u oculta la ventana. F5 actualiza.
 
-CODIGO (native/)
-  MainWindow.cs      Ventana y acciones          ui/Ventana.xaml   Disposicion de las pantallas
-  Theme.cs           Paletas de color            ui/Estilos.xaml   Aspecto de botones, listas y fichas
-  ScannerEngine.cs   Discos, juegos, programas, escaneo y Papelera
-  Launcher.cs        Como se inicia cada juego   SystemTools.cs    Limpieza, duplicados y arranque
-  Treemap.cs         Mapa del disco              AppSettings.cs    Ajustes (%APPDATA%\Freeblock)
-  Installer.cs       Instalar y desinstalar      Pruebas.cs        Pruebas
-
-VERSION EN RUST (rust/)
-  Mismo nombre, mismas carpetas y mismos ajustes que la de C#. Gasta menos recursos.
-  rust\compilar.bat         Necesita Rust (toolchain GNU). Genera rust\Freeblock-Setup.exe.
+CODIGO (rust\src\)
+  main.rs           Ventana, dibujo y acciones    interfaces.rs   Consola, Mapa y Mini
+  games.rs          Juegos instalados             library.rs      Ajustes, favoritos y horas
+  system.rs         Programas y limpieza          scan.rs         Archivos pesados y duplicados
+  files_view.rs     Vistas de archivos            treemap.rs      Mapa del disco
+  startup.rs        Arranque de Windows           shell.rs        Bandeja y atajo global
+  install.rs        Instalar y desinstalar        manual.rs       Juegos a mano
+  theme.rs          Paletas de color

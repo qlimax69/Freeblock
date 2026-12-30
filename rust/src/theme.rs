@@ -1,4 +1,4 @@
-//! Los mismos colores que la versión en C#.
+//! Paletas de color.
 pub struct Palette {
     pub key: &'static str,
     pub label: &'static str,

@@ -1,4 +1,4 @@
-//! Mapa del disco: qué bloques hay y cómo se reparten (algoritmo "squarified", como en la versión en C#).
+//! Mapa del disco: qué bloques hay y cómo se reparten (algoritmo "squarified").
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Kind {

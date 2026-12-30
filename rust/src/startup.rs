@@ -10,7 +10,7 @@ use windows::Win32::UI::Shell::*;
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN32: &str = r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run";
 const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\";
-/// Nombre propio: la versión en C# usa "Freeblock" y no hay que pisarlo.
+/// Valor con el que la app se apunta al arranque.
 const OWN: &str = "FreeblockRust";
 
 pub struct Item {

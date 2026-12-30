@@ -24,7 +24,7 @@ pub struct Game {
     pub steam_id: Option<String>,
     pub manual: bool,
     pub minutes: u64,
-    /// Fecha local "aaaa-mm-ddThh:mm:ss", como la guarda la versión en C#.
+    /// Fecha local "aaaa-mm-ddThh:mm:ss".
     pub last_played: Option<String>,
     pub favorite: bool,
 }
